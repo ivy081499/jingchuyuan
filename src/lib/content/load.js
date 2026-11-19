@@ -1,5 +1,6 @@
 // Build-time content loader.
 // - CONTENT_API_URL set  -> fetch published content from that URL.
+// - CONTENT_FILE set     -> read that local JSON file (local checks only, e.g. smoke:p2d).
 // - otherwise            -> read content/seed.json.
 // Any fetch / parse / validation failure throws, which fails `astro build`
 // (Cloudflare Pages then keeps the previous deployment online).
@@ -27,7 +28,7 @@ async function readRaw() {
     return body && typeof body === "object" && "data" in body && "ok" in body ? body.data : body;
   }
 
-  const seedPath = resolve(process.cwd(), "content/seed.json");
+  const seedPath = resolve(process.cwd(), process.env.CONTENT_FILE || "content/seed.json");
   return JSON.parse(await readFile(seedPath, "utf8"));
 }
 

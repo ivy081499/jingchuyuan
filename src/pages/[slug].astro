@@ -1,0 +1,111 @@
+---
+// M08: one static page per live (上線) custom page. Draft / archived pages are not generated.
+// Uses the existing site classes only (page, container, narrow, split, grid, card, list, button-row, PictureSlot).
+import BaseLayout from "../layouts/BaseLayout.astro";
+import PictureSlot from "../components/PictureSlot.astro";
+import { loadSiteContent } from "../lib/content/load.js";
+
+export async function getStaticPaths() {
+  const content = await loadSiteContent();
+  return content.customPages.filter((page) => page.status === "published").map((page) => ({ params: { slug: page.slug }, props: { page } }));
+}
+
+const { page } = Astro.props;
+// Plain text: every non-empty line becomes its own paragraph.
+const lines = (text: string) => text.split("\n").filter((line) => line.trim());
+const blocks = page.blocks.filter((block) => block.visible);
+---
+
+<BaseLayout seo={page.seo}>
+  <section class="page">
+    <div class="narrow center">
+      <h1>{page.title}</h1>
+    </div>
+  </section>
+
+  {blocks.map((block) => (
+  <section class="custom-block">
+    {block.type === "text" && (
+    <div class="narrow">
+      {block.heading && <h2>{block.heading}</h2>}
+      {lines(block.body).map((line) => <p>{line}</p>)}
+    </div>
+    )}
+
+    {block.type === "imageText" && (
+    <div class="container split">
+      {block.imageSide === "left" && <PictureSlot src={block.image.src} alt={block.image.alt} label={block.image.label} variant="tall" />}
+      <div>
+        {block.heading && <h2>{block.heading}</h2>}
+        {lines(block.body).map((line) => <p>{line}</p>)}
+      </div>
+      {block.imageSide === "right" && <PictureSlot src={block.image.src} alt={block.image.alt} label={block.image.label} variant="tall" />}
+    </div>
+    )}
+
+    {block.type === "cards" && (
+    <div class="container center">
+      {block.heading && <h2>{block.heading}</h2>}
+      <div class="grid">
+        {block.cards.map((card) => (
+        <article class="card">
+          <h3>{card.title}</h3>
+          <p>{card.body}</p>
+        </article>
+        ))}
+      </div>
+    </div>
+    )}
+
+    {block.type === "list" && (
+    <div class="narrow">
+      {block.heading && <h2>{block.heading}</h2>}
+      <ul class="list">
+        {block.items.map((item) => <li>{item}</li>)}
+      </ul>
+    </div>
+    )}
+
+    {block.type === "qa" && (
+    <div class="narrow">
+      {block.heading && <h2>{block.heading}</h2>}
+      {block.items.map((item) => (
+      <article class="custom-qa">
+        <h3>{item.question}</h3>
+        <p>{item.answer}</p>
+      </article>
+      ))}
+    </div>
+    )}
+
+    {block.type === "buttons" && (
+    <div class="narrow center">
+      <div class="button-row">
+        {block.buttons.map((button, index) => <a class:list={["button", index > 0 && "secondary"]} href={button.href}>{button.label}</a>)}
+      </div>
+    </div>
+    )}
+
+    {block.type === "image" && (
+    <div class="container">
+      <PictureSlot src={block.image.src} alt={block.image.alt} label={block.image.label} />
+    </div>
+    )}
+  </section>
+  ))}
+</BaseLayout>
+
+<style>
+  .custom-block {
+    padding-top: 0;
+  }
+
+  .custom-qa {
+    padding: 20px 0;
+    border-top: 1px solid var(--color-line);
+  }
+
+  .custom-qa:last-child {
+    border-bottom: 1px solid var(--color-line);
+  }
+</style>
