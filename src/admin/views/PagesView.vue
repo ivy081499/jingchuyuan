@@ -3,7 +3,7 @@
 // Left: page picker. Right: one collapsible card per section (fields per spec table).
 import { computed, ref } from "vue";
 import { z } from "zod";
-import { PAGE_LIST_LIMITS, pagesSchema } from "../../lib/content/schema.js";
+import { NOT_FOUND_DEFAULT, PAGE_LIST_LIMITS, pagesSchema } from "../../lib/content/schema.js";
 import ButtonField from "../components/ButtonField.vue";
 import CountedField from "../components/CountedField.vue";
 import DraftSaveBar from "../components/DraftSaveBar.vue";
@@ -135,7 +135,21 @@ const PAGES = [
       },
     ],
   },
+  // 404 has one fixed section (no "顯示" switch); see notFoundFields below.
+  { key: "notFound", label: "404 頁", path: "/404", sections: [] },
 ];
+
+// 404 text is optional in stored content (defaults apply); it is created on the first edit.
+const NOT_FOUND_FIELDS = [
+  { key: "title", label: "標題", max: 80, required: true },
+  { key: "description", label: "說明", max: 400, multiline: true },
+  { key: "backLabel", label: "返回按鈕文字", max: 20, required: true, hint: "按鈕固定連到首頁" },
+];
+const notFound = computed(() => data.value?.pages.notFound ?? NOT_FOUND_DEFAULT);
+function setNotFound(key, value) {
+  data.value.pages.notFound ??= { ...NOT_FOUND_DEFAULT };
+  data.value.pages.notFound[key] = value;
+}
 
 const currentKey = ref("home");
 const currentPage = computed(() => PAGES.find((page) => page.key === currentKey.value));
@@ -198,9 +212,26 @@ const addCard = (list, prefix) => list.push({ id: newId(prefix), title: "", body
       </nav>
 
       <div class="page-sections">
-        <p class="hint">
+        <p v-if="currentKey !== 'notFound'" class="hint">
           網址：<a :href="currentPage.path" target="_blank" rel="noopener">{{ currentPage.path }}</a>（目前網站上的版本）
         </p>
+        <section v-if="currentKey === 'notFound'" class="section-card">
+          <div class="section-card-body">
+            <p class="hint">網址打錯或頁面已不存在時顯示這一頁；搜尋引擎不會收錄。</p>
+            <CountedField
+              v-for="field in NOT_FOUND_FIELDS"
+              :key="field.key"
+              :model-value="notFound[field.key]"
+              :label="field.label"
+              :max="field.max"
+              :required="field.required"
+              :multiline="field.multiline"
+              :hint="field.hint"
+              :error="errors[`pages.notFound.${field.key}`] || ''"
+              @update:model-value="setNotFound(field.key, $event)"
+            />
+          </div>
+        </section>
         <SectionCard
           v-for="section in currentPage.sections"
           :key="`${currentPage.key}-${section.key}`"

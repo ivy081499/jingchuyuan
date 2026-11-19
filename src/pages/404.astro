@@ -1,0 +1,27 @@
+---
+// 404 page (spec M07 "404 頁"): text from content, site layout, never indexed.
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { loadSiteContent } from "../lib/content/load.js";
+import { NOT_FOUND_DEFAULT } from "../lib/content/schema.js";
+
+const content = await loadSiteContent();
+const notFound = content.pages.notFound ?? NOT_FOUND_DEFAULT;
+---
+
+<BaseLayout seo={{ title: notFound.title, description: notFound.description, noindex: true }}>
+  <section class="page">
+    <div class="narrow center">
+      <h1>{notFound.title}</h1>
+      {notFound.description && <p class="lead">{notFound.description}</p>}
+      <div class="button-row">
+        <a class="button" href="/">{notFound.backLabel}</a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .center .button-row {
+    justify-content: center;
+  }
+</style>

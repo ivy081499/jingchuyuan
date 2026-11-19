@@ -163,9 +163,16 @@ export const pagesSchema = z.object({
     }),
     form: section({ eyebrow: text(40), title: requiredText(80), description: text(400) }),
   }),
+  // 404 page; missing = NOT_FOUND_DEFAULT.
   notFound: z
     .object({ title: requiredText(80), description: text(400), backLabel: requiredText(20) })
     .optional(),
+});
+
+export const NOT_FOUND_DEFAULT = Object.freeze({
+  title: "找不到這個頁面",
+  description: "這個網址可能已經更改或不存在，請回到首頁重新瀏覽。",
+  backLabel: "回到首頁",
 });
 
 // M08
