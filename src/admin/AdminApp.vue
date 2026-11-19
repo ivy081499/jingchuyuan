@@ -6,6 +6,7 @@ import ChangePasswordView from "./views/ChangePasswordView.vue";
 import ForgotView from "./views/ForgotView.vue";
 import LoginView from "./views/LoginView.vue";
 import ResetView from "./views/ResetView.vue";
+import { confirmLeave, hasUnsavedChanges } from "./unsaved.js";
 
 const props = defineProps({ turnstileSiteKey: { type: String, default: "" } });
 
@@ -31,16 +32,35 @@ async function loadMe() {
   me.value = result.ok ? { user: result.data.user, permissions: result.data.permissions } : null;
 }
 
+let currentHash = window.location.hash;
+
 function onHashChange() {
+  if (window.location.hash === currentHash) return;
+  if (!confirmLeave()) {
+    // Stay on the editor: put the previous address back without another hashchange.
+    history.replaceState(null, "", currentHash || window.location.pathname);
+    return;
+  }
+  currentHash = window.location.hash;
   route.value = parseHash();
+}
+
+function onBeforeUnload(event) {
+  if (!hasUnsavedChanges()) return;
+  event.preventDefault();
+  event.returnValue = "";
 }
 
 onMounted(async () => {
   window.addEventListener("hashchange", onHashChange);
+  window.addEventListener("beforeunload", onBeforeUnload);
   if (!PUBLIC_ROUTES.has(route.value.path)) await loadMe();
   loading.value = false;
 });
-onBeforeUnmount(() => window.removeEventListener("hashchange", onHashChange));
+onBeforeUnmount(() => {
+  window.removeEventListener("hashchange", onHashChange);
+  window.removeEventListener("beforeunload", onBeforeUnload);
+});
 
 const view = computed(() => {
   const { path } = route.value;
@@ -63,6 +83,7 @@ async function onPasswordChanged() {
 }
 
 async function logout() {
+  if (!confirmLeave()) return;
   await api("/auth/logout", { method: "POST" });
   me.value = null;
   navigate("/login");

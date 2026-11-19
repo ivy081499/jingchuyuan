@@ -2,6 +2,8 @@
 import { computed, ref, watch } from "vue";
 import { findModule, MODULE_GROUPS } from "./modules.js";
 import ChangePasswordView from "./views/ChangePasswordView.vue";
+import NavMenuView from "./views/NavMenuView.vue";
+import SiteSettingsView from "./views/SiteSettingsView.vue";
 
 const props = defineProps({
   me: { type: Object, required: true },
@@ -66,6 +68,8 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
 
     <main class="content">
       <ChangePasswordView v-if="current.key === 'account'" @unauthorized="emit('unauthorized')" />
+      <SiteSettingsView v-else-if="current.key === 'site'" @unauthorized="emit('unauthorized')" />
+      <NavMenuView v-else-if="current.key === 'nav'" @unauthorized="emit('unauthorized')" />
       <section v-else class="panel">
         <h1>{{ current.label }}</h1>
         <p v-if="current.key === 'forbidden'">您的帳號沒有使用這個功能的權限。</p>
@@ -129,6 +133,23 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
 .panel h1 { margin: 0 0 12px; color: var(--a-gold-dark); font-size: 24px; font-weight: 500; }
 .muted { color: var(--a-muted); }
 .backdrop { display: none; }
+
+/* Draft editor screens (shared by every content module view) */
+.panel.editor { max-width: 860px; }
+.editor-form { display: grid; gap: 20px; margin-top: 16px; }
+.editor-form fieldset { display: grid; gap: 14px; margin: 0; padding: 18px; border: 1px solid var(--a-line); border-radius: 4px; min-width: 0; }
+.editor-form legend { padding: 0 6px; color: var(--a-gold-dark); font-size: 16px; }
+.field-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.field-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; }
+.toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 26px; font-size: 14px; white-space: nowrap; }
+.toggle input { width: 18px; height: 18px; }
+.link-preview { margin: -6px 0 0; color: var(--a-muted); font-size: 13px; word-break: break-all; }
+.add-btn { justify-self: start; }
+@media (max-width: 600px) {
+  .editor-form fieldset { padding: 14px 12px; }
+  .field-row, .field-pair { grid-template-columns: 1fr; }
+  .toggle { margin-top: -6px; }
+}
 
 @media (max-width: 800px) {
   .shell { grid-template-columns: 1fr; }
