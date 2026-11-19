@@ -46,7 +46,7 @@ export const buttonSchema = z.object({
 
 const section = (shape) => z.object({ visible: z.boolean(), ...shape });
 
-const seoEntrySchema = z.object({
+export const seoEntrySchema = z.object({
   // Empty title = brand name only.
   title: text(60),
   description: text(300),

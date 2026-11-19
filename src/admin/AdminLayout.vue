@@ -8,6 +8,7 @@ import FaqsView from "./views/FaqsView.vue";
 import TestimonialsView from "./views/TestimonialsView.vue";
 import SiteSettingsView from "./views/SiteSettingsView.vue";
 import PagesView from "./views/PagesView.vue";
+import SeoView from "./views/SeoView.vue";
 
 const props = defineProps({
   me: { type: Object, required: true },
@@ -75,6 +76,7 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
       <SiteSettingsView v-else-if="current.key === 'site'" @unauthorized="emit('unauthorized')" />
       <NavMenuView v-else-if="current.key === 'nav'" @unauthorized="emit('unauthorized')" />
       <PagesView v-else-if="current.key === 'pages'" @unauthorized="emit('unauthorized')" />
+      <SeoView v-else-if="current.key === 'seo'" @unauthorized="emit('unauthorized')" />
       <ServicesView v-else-if="current.key === 'services'" @unauthorized="emit('unauthorized')" />
       <FaqsView v-else-if="current.key === 'faqs'" @unauthorized="emit('unauthorized')" />
       <TestimonialsView v-else-if="current.key === 'testimonials'" @unauthorized="emit('unauthorized')" />
