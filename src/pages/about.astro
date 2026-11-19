@@ -1,46 +1,30 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import PictureSlot from "../components/PictureSlot.astro";
+import { loadSiteContent } from "../lib/content/load.js";
+
+const content = await loadSiteContent();
+const { body } = content.pages.about;
 ---
 
-<BaseLayout
-  title="緣起"
-  description="了解靜初苑的緣起與陪伴理念，這是一個能安心聊心事、整理困惑並回到穩定的地方。"
-  image="/images/about/profile.webp"
->
+<BaseLayout seo={content.seo.about}>
+  {body.visible && (
   <section class="page">
     <div class="container split origin-split">
       <div>
-        <p class="eyebrow">ABOUT</p>
-        <h1>緣起</h1>
-        <p>
-          一個我在捷運上發呆時突來的靈感。
-          想著有一個寧靜的空間是可以讓和師父老人家有緣的人聊天的場域。
-        </p>
-        <p>靜，是讓心慢慢安定。 初，是回到最初的自己。</p>
-        <p>苑，是一個願意停留、安心對話的地方。</p>
-        <p>
-          來到苑子裡，就像去到鄰居家作客一樣，鄰居家裡有一位和藹可親的長輩（濟公禪師），喜歡也願意陪客人聊天（師父常說~祂老人家就是一位鄰居家的長輩，只是祂可以看的遠一些，懂得多一些，智慧積累的久一點如此而已）。所以，來苑子，就是來到一個可以輕鬆自在喝茶聊心事的地方。
-        </p>
-        <p>靜初苑，希望提供的不只是一次諮詢，</p>
-        <p>我們相信，每個人的生命都有自己的節奏。</p>
-        <p>有時候，答案並不遙遠，只是心太忙、太累，暫時聽不見自己的聲音。</p>
-        <p>因此，我們希望成為一個可以安心停留的地方。</p>
-        <p>
-          在這裡，不需要完美，不需要逞強，也不需要急著改變。
-          只需要給自己一點時間，讓心慢慢安定，重新看見真正重要的方向。
-          願每一次相遇，都讓你更靠近自己。 願每一次離開，都比來時更安定一些。
-          這，就是靜初苑。
-        </p>
+        <p class="eyebrow">{body.eyebrow}</p>
+        <h1>{body.title}</h1>
+        {body.paragraphs.map((paragraph) => <p>{paragraph}</p>)}
       </div>
       <PictureSlot
-        src="/images/about/profile.webp"
-        alt="靜初苑服務提供者形象照"
-        label="靜初苑"
+        src={body.image.src}
+        alt={body.image.alt}
+        label={body.image.label}
         variant="tall"
       />
     </div>
   </section>
+  )}
 
   <style>
     .origin-split {

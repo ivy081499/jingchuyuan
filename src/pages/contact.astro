@@ -1,30 +1,31 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import PictureSlot from "../components/PictureSlot.astro";
+import { instagramUrl, lineAppUrl as toLineAppUrl, lineWebUrl as toLineWebUrl, loadSiteContent } from "../lib/content/load.js";
 
-const lineAppUrl = "line://ti/p/%40eoo4230y";
-const lineWebUrl = "https://line.me/R/ti/p/%40eoo4230y";
-const contactEmail = "jingchuyuan1413@gmail.com";
-const contactPhone = "0981328622";
+const content = await loadSiteContent();
+const { site, contactForm: form } = content;
+const { intro, form: formSection } = content.pages.contact;
+const lineAppUrl = toLineAppUrl(site.lineId);
+const lineWebUrl = toLineWebUrl(site.lineId);
+const instagramButtonUrl = intro.instagramUrl || instagramUrl(site.instagram);
+const contactEmail = site.email.value;
+const contactPhone = site.phone.value;
+const serviceOptions = content.services
+  .filter((service) => service.published && service.showInForm && !service.archived)
+  .map((service) => service.name);
 const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
 ---
 
-<BaseLayout
-  title="聯絡"
-  description="聯絡靜初苑，可透過 LINE 或 Instagram 詢問服務與預約方式。"
-  image="/images/contact/contact.webp"
->
+<BaseLayout seo={content.seo.contact}>
+  {intro.visible && (
   <section class="page">
     <div class="container split">
       <div>
-        <p class="eyebrow">CONTACT</p>
-        <h1>直接預約</h1>
+        <p class="eyebrow">{intro.eyebrow}</p>
+        <h1>{intro.title}</h1>
         <p class="lead">
-          目前可以Line官方帳號及Instagram 詢問服務與預約方式。
-          謝謝你來到靜初苑。
-          如果最近的生活有些迷惘、疲憊，或只是想找一個能安心說話的地方，我們都很歡迎你。
-          願這裡，成為你偶爾停下腳步、重新整理心情的一處安靜角落。
-          願每一次停下腳步，都是重新認識自己的開始。
+          {intro.lead}
         </p>
         <div class="button-row">
           <a
@@ -36,44 +37,52 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
             data-line-app-url={lineAppUrl}
             data-line-web-url={lineWebUrl}
           >
-            加入 LINE
+            {intro.lineButtonLabel}
           </a>
           <a
             class="button secondary"
-            href="https://www.instagram.com/jing_chu_yuan?utm_source=ig_web_button_share_sheet&igsh=ZDNlZDc0MzIxNw=="
+            href={instagramButtonUrl}
             aria-label="前往 Instagram"
             target="_blank"
             rel="noreferrer"
           >
-            Instagram
+            {intro.instagramButtonLabel}
           </a>
         </div>
-        <dl class="contact-details" aria-label="靜初苑聯絡資訊">
+        {(site.email.show || site.phone.show) && (
+        <dl class="contact-details" aria-label={`${site.brandName}聯絡資訊`}>
+          {site.email.show && (
           <div>
             <dt>Email</dt>
             <dd><a href={`mailto:${contactEmail}`}>{contactEmail}</a></dd>
           </div>
-          <!-- <div>
+          )}
+          {site.phone.show && contactPhone && (
+          <div>
             <dt>電話</dt>
             <dd><a href={`tel:${contactPhone}`}>{contactPhone}</a></dd>
-          </div> -->
+          </div>
+          )}
         </dl>
+        )}
       </div>
       <PictureSlot
-        src="/images/contact/contact.webp"
-        alt="靜初苑聯絡與預約意象"
-        label="靜初苑聯絡"
+        src={intro.image.src}
+        alt={intro.image.alt}
+        label={intro.image.label}
       />
     </div>
   </section>
+  )}
 
+  {formSection.visible && (
   <section class="band">
     <div class="container split">
       <div>
-        <p class="eyebrow">FORM</p>
-        <h2>聯絡表單</h2>
+        <p class="eyebrow">{formSection.eyebrow}</p>
+        <h2>{formSection.title}</h2>
         <p>
-          如果你想先留下資料，也可以填寫表單。收到後會再透過你留下的聯絡方式回覆。
+          {formSection.description}
         </p>
       </div>
       <form
@@ -100,12 +109,12 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
         >
         </p>
         <label>
-          姓名或暱稱
+          {form.name.label}
           <input
             type="text"
             name="姓名或暱稱"
-            placeholder="請輸入姓名或暱稱"
-            maxlength="10"
+            placeholder={form.name.placeholder}
+            maxlength={form.name.maxLength}
             required
             data-error-id="name-error"
           />
@@ -113,32 +122,24 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
           ></span>
         </label>
         <label>
-          想詢問的服務
+          {form.service.label}
           <select name="想詢問的服務" required data-error-id="service-error">
-            <option value="">請選擇</option>
-            <option>問事服務</option>
-            <option>牌卡占卜</option>
-            <option>手工藥香</option>
-            <option>調頻蠟燭</option>
-            <option>家族排列</option>
-            <option>身體經絡放鬆引導</option>
-            <option>還不確定，想先詢問</option>
+            <option value="">{form.service.emptyOption}</option>
+            {serviceOptions.map((option) => <option>{option}</option>)}
+            <option>{form.service.fallbackOption}</option>
           </select>
           <span class="field-error" id="service-error" data-field-error hidden
           ></span>
         </label>
         <label>
-          偏好的聯絡方式
+          {form.method.label}
           <select
             name="偏好的聯絡方式"
             required
             data-error-id="contact-method-error"
           >
-            <option value="">請選擇</option>
-            <option>LINE ID</option>
-            <option>電話</option>
-            <option>Email</option>
-            <option>Instagram</option>
+            <option value="">{form.method.emptyOption}</option>
+            {form.method.options.map((option) => <option>{option}</option>)}
           </select>
           <span
             class="field-error"
@@ -147,12 +148,12 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
             hidden></span>
         </label>
         <label>
-          聯絡資料
+          {form.contact.label}
           <input
             type="text"
             name="聯絡資料"
-            placeholder="請填寫帳號、電話或 Email"
-            maxlength="160"
+            placeholder={form.contact.placeholder}
+            maxlength={form.contact.maxLength}
             required
             data-error-id="contact-value-error"
           />
@@ -163,11 +164,12 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
             hidden></span>
         </label>
         <label>
-          想聊的方向
+          {form.message.label}
           <textarea
             name="想聊的方向"
-            placeholder="可簡單說明目前需求，最多300個字"
-            maxlength="300"
+            placeholder={form.message.placeholder}
+            maxlength={form.message.maxLength}
+            required={form.message.required}
             data-error-id="message-error"></textarea>
           <span class="field-error" id="message-error" data-field-error hidden
           ></span>
@@ -179,10 +181,11 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
             </div>
           )
         }
-        <button class="button" type="submit">送出表單</button>
+        <button class="button" type="submit">{form.submitLabel}</button>
       </form>
     </div>
   </section>
+  )}
 </BaseLayout>
 
 {

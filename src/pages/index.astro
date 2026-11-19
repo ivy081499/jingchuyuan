@@ -1,131 +1,118 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import PictureSlot from "../components/PictureSlot.astro";
+import { loadSiteContent } from "../lib/content/load.js";
+
+const content = await loadSiteContent();
+const { hero, intro, audience, flow, feedback } = content.pages.home;
+const testimonials = content.testimonials.filter((item) => item.visible && item.consent && !item.archived);
+const pad = (index: number) => String(index + 1).padStart(2, "0");
 ---
 
-<BaseLayout
-  title="首頁"
-  description="靜初苑提供一對一陪伴與諮詢服務，協助整理狀態、釐清困擾並建立下一步。"
->
+<BaseLayout seo={content.seo.home}>
+  {hero.visible && (
   <section class="hero">
     <PictureSlot
-      src="/images/home/hero.webp"
-      alt="靜初苑首頁主視覺"
-      label="靜初苑"
+      src={hero.image.src}
+      alt={hero.image.alt}
+      label={hero.image.label}
       variant="hero"
     />
     <div class="hero-panel">
-      <p class="eyebrow">JING CHU YUAN</p>
-      <h1>有些答案，會在心安靜下來之後，慢慢浮現。</h1>
+      <p class="eyebrow">{hero.eyebrow}</p>
+      <h1>{hero.title}</h1>
       <p class="lead">
-        靜初苑是一個陪伴你整理思緒、看見內在、找回方向的地方。
-        不急著給答案，而是陪你一步一步，更理解自己。
+        {hero.lead}
       </p>
       <div class="button-row">
-        <a class="button" href="/contact/">聯絡預約</a>
-        <a class="button secondary" href="/service/">了解服務</a>
+        <a class="button" href={hero.primaryButton.href}>{hero.primaryButton.label}</a>
+        {hero.secondaryButton && <a class="button secondary" href={hero.secondaryButton.href}>{hero.secondaryButton.label}</a>}
       </div>
     </div>
   </section>
+  )}
 
+  {intro.visible && (
   <section>
     <div class="container split">
       <div>
-        <p class="eyebrow">ABOUT SERVICE</p>
-        <h2>這是一個能慢下來，好好整理自己的地方。</h2>
+        <p class="eyebrow">{intro.eyebrow}</p>
+        <h2>{intro.title}</h2>
         <p>
-          當生活走到一個需要停下來聽聽自己的時刻，靜初苑陪你慢慢整理心裡的聲音。
-          在溫和安定的對話裡，看見真正卡住的地方，也重新找回可以往前走的方向。
+          {intro.body}
         </p>
         <ul class="list">
-          <li>在對話裡整理近期的困惑、壓力與心裡真正放不下的事。</li>
-          <li>以 LINE 或 Instagram 聯繫預約，先簡單說明目前想聊的方向。</li>
-          <li>常見問題已整理在 常見問題，可先了解服務方式與預約流程。</li>
+          {intro.items.map((item) => <li>{item}</li>)}
         </ul>
       </div>
       <PictureSlot
-        src="/images/home/service-intro.webp"
-        alt="靜初苑服務意象"
-        label="靜初苑服務"
+        src={intro.image.src}
+        alt={intro.image.alt}
+        label={intro.image.label}
         variant="tall"
       />
     </div>
   </section>
+  )}
 
+  {audience.visible && (
   <section class="band">
     <div class="container center">
-      <p class="eyebrow">WHO IT IS FOR</p>
-      <h2>適合哪些人</h2>
-      <p class="lead">如果你正在經歷以下狀態，可以先從一次詢問開始。</p>
+      <p class="eyebrow">{audience.eyebrow}</p>
+      <h2>{audience.title}</h2>
+      <p class="lead">{audience.lead}</p>
       <div class="grid">
+        {audience.cards.map((card) => (
         <article class="card">
-          <h3>想整理近期狀態</h3>
-          <p>覺得心裡有很多事，需要有人陪你慢慢說清楚、看見真正卡住的地方。</p>
+          <h3>{card.title}</h3>
+          <p>{card.body}</p>
         </article>
-        <article class="card">
-          <h3>正在面對選擇</h3>
-          <p>卡在關係、工作、生活方向，想更理解自己的需求、顧慮與可能選項。</p>
-        </article>
-        <article class="card">
-          <h3>需要穩定陪伴</h3>
-          <p>希望有一段固定時間能被好好聽見，也能用不急迫的節奏看見改變。</p>
-        </article>
+        ))}
       </div>
     </div>
   </section>
+  )}
 
+  {flow.visible && (
   <section>
     <div class="container">
-      <p class="eyebrow">FLOW</p>
-      <h2>預約流程</h2>
+      <p class="eyebrow">{flow.eyebrow}</p>
+      <h2>{flow.title}</h2>
       <div class="grid steps">
+        {flow.steps.map((step, index) => (
         <article class="card">
-          <span class="step-no">01</span>
-          <h3>加入 LINE 或 Instagram 詢問</h3>
-          <p>先簡單說明想聊的方向，不需要一次把所有事情整理好。</p>
+          <span class="step-no">{pad(index)}</span>
+          <h3>{step.title}</h3>
+          <p>{step.body}</p>
         </article>
-        <article class="card">
-          <span class="step-no">02</span>
-          <h3>人工確認服務方式</h3>
-          <p>確認適合的服務、時間、費用與注意事項，必要時也能先簡短詢問。</p>
-        </article>
-        <article class="card">
-          <span class="step-no">03</span>
-          <h3>開始服務</h3>
-          <p>依約定的時間與方式進行對話，讓自己有一段能安心整理的時間。</p>
-        </article>
+        ))}
       </div>
     </div>
   </section>
+  )}
 
-  {
-    /*
+  {feedback.visible && testimonials.length > 0 && (
   <section class="band">
     <div class="container split">
       <PictureSlot
-        src="/images/home/feedback.webp"
-        alt="靜初苑服務心得意象"
-        label="靜初苑回饋"
+        src={feedback.image.src}
+        alt={feedback.image.alt}
+        label={feedback.image.label}
       />
       <div>
-        <p class="eyebrow">FEEDBACK</p>
-        <h2>服務心得回饋</h2>
+        <p class="eyebrow">{feedback.eyebrow}</p>
+        <h2>{feedback.title}</h2>
         <div class="quote-list">
+          {testimonials.map((item) => (
           <blockquote>
-            「談完之後比較知道自己真正擔心的是什麼，也比較能做決定。」
+            {item.body}
           </blockquote>
-          <blockquote>
-            「過程很溫和，不會被催促，可以慢慢把話說完。」
-          </blockquote>
-          <blockquote>
-            「原本只覺得很混亂，後來能整理出幾個可以先做的小步驟。」
-          </blockquote>
+          ))}
         </div>
       </div>
     </div>
   </section>
-  */
-  }
+  )}
 </BaseLayout>
 
 <style>

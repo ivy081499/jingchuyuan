@@ -9,9 +9,21 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local -c wrangler.local.toml",
+    "dev:functions": "wrangler pages dev dist --port 3100 --d1 DB=00000000-0000-0000-0000-000000000000 --r2 MEDIA=jingchuyuan-media-local",
+    "dev:full": "astro build && npm run dev:functions",
+    "admin:create": "node scripts/create-admin.mjs",
+    "smoke:p1": "node scripts/smoke-p1.mjs",
+    "compare:dist": "node scripts/compare-dist.mjs"
   },
   "dependencies": {
-    "astro": "^6.4.2"
+    "@astrojs/vue": "^6.0.1",
+    "astro": "^6.4.2",
+    "vue": "^3.5.45",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "wrangler": "^4.165.0"
   }
 }

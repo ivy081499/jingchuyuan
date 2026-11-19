@@ -1,51 +1,49 @@
 ---
+// Keep this a single import: Astro orders <head> CSS by import position, and extra
+// imports here push the global stylesheet after page styles on some pages.
+import { formatCopyright, instagramUrl, lineWebUrl, loadSiteContent, navItemHref } from "../lib/content/load.js";
+
 interface Props {
-  title: string;
-  description?: string;
-  image?: string;
+  seo: {
+    title: string;
+    description?: string;
+    image?: string;
+    noindex?: boolean;
+  };
 }
 
-const {
-  title,
-  description = "靜初苑服務網站，提供服務方案、常見問題與聯絡方式。",
-  image = "/images/home/hero.webp",
-} = Astro.props;
+const { site, nav, footerNav } = await loadSiteContent();
+const { seo } = Astro.props;
+const description = seo.description || site.defaultSeo.description;
+const image = seo.image || site.defaultSeo.image;
 
-const siteUrl = "https://jingchuyuan.com";
+const siteUrl = site.siteUrl;
 const canonicalPath = Astro.url.pathname === "/" ? "/" : Astro.url.pathname.replace(/\/?$/, "/");
 const canonicalUrl = new URL(canonicalPath, siteUrl).toString();
 const absoluteImageUrl = new URL(image, siteUrl).toString();
-const pageTitle = title === "首頁" ? "靜初苑" : `${title} | 靜初苑`;
+const pageTitle = seo.title ? `${seo.title} | ${site.brandName}` : site.brandName;
 const organizationJsonLd = {
   "@context": "https://schema.org",
   "@type": "LocalBusiness",
-  name: "靜初苑",
-  alternateName: "Jingchuyuan",
+  name: site.brandName,
+  alternateName: site.alternateName || undefined,
   url: siteUrl,
-  email: "jingchuyuan1413@gmail.com",
-  telephone: "0981328622",
+  email: site.email.value || undefined,
+  telephone: site.phone.value || undefined,
   image: absoluteImageUrl,
   description,
-  areaServed: "Taiwan",
+  areaServed: site.areaServed || undefined,
   sameAs: [
-    "https://www.instagram.com/jing_chu_yuan",
-    "https://line.me/R/ti/p/%40eoo4230y",
+    instagramUrl(site.instagram),
+    lineWebUrl(site.lineId),
+    ...site.socialLinks.map((link) => link.url),
   ],
 };
 
-const navItems = [
-  { href: "/", label: "首頁" },
-  { href: "/service/", label: "服務方案" },
-  { href: "/about/", label: "緣起" },
-  { href: "/faq/", label: "常見問題" },
-  { href: "/contact/", label: "線上預約" },
-];
-
-const footerItems = [
-  { href: "/service/", label: "服務方案" },
-  { href: "/faq/", label: "常見問題" },
-  { href: "/contact/", label: "聯絡預約" },
-];
+const toLinks = (items: typeof nav) =>
+  items.filter((item) => item.visible).map((item) => ({ href: navItemHref(item), label: item.label }));
+const navItems = toLinks(nav);
+const footerItems = toLinks(footerNav);
 ---
 
 <!doctype html>
@@ -56,17 +54,17 @@ const footerItems = [
     <link rel="icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
-    <meta name="robots" content="index, follow" />
+    <meta name="robots" content={seo.noindex ? "noindex, follow" : "index, follow"} />
     <meta name="generator" content={Astro.generator} />
     <link rel="canonical" href={canonicalUrl} />
-    <meta property="og:site_name" content="靜初苑" />
+    <meta property="og:site_name" content={site.brandName} />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="zh_TW" />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonicalUrl} />
     <meta property="og:image" content={absoluteImageUrl} />
-    <meta property="og:image:alt" content="靜初苑網站視覺" />
+    <meta property="og:image:alt" content={site.defaultSeo.imageAlt} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={pageTitle} />
     <meta name="twitter:description" content={description} />
@@ -78,8 +76,8 @@ const footerItems = [
     <header>
       <div class="brand-bar">
         <a class="brand" href="/">
-          <span>靜初苑</span>
-          <small>JING CHU YUAN</small>
+          <span>{site.brandName}</span>
+          <small>{site.brandNameEn}</small>
         </a>
       </div>
       <nav class="site-nav" aria-label="主要導覽">
@@ -94,14 +92,14 @@ const footerItems = [
     <footer class="site-footer">
       <div class="footer-inner">
         <a class="brand footer-brand" href="/">
-          <span>靜初苑</span>
-          <small>JING CHU YUAN</small>
+          <span>{site.brandName}</span>
+          <small>{site.brandNameEn}</small>
         </a>
-        <p>人生的答案就在你願意看見自己的那一刻顯現。</p>
+        <p>{site.footerTagline}</p>
         <div class="footer-links">
           {footerItems.map((item) => <a href={item.href} data-nav-link>{item.label}</a>)}
         </div>
-        <p class="copyright">© 2026 靜初苑</p>
+        <p class="copyright">{formatCopyright(site.copyright)}</p>
       </div>
     </footer>
     <script>
