@@ -64,15 +64,16 @@ async function loginAs(email) {
   return r.cookie;
 }
 
-function upload(cookie, bytes, { alt = "冒煙測試圖", filename = "smoke-p3a.webp" } = {}) {
+function upload(cookie, bytes, { alt = "冒煙測試圖", filename = "smoke-p3a.webp", type = "image/webp" } = {}) {
   const form = new FormData();
-  form.set("file", new Blob([bytes], { type: "image/webp" }), filename);
+  form.set("file", new Blob([bytes], { type }), filename);
   if (alt !== null) form.set("alt", alt);
   return call("/api/admin/media", { method: "POST", cookie, form });
 }
 
 // ---------- fixtures ----------
 const validWebp = readFileSync("public/images/home/service-intro.webp"); // read only (a real WebP file)
+const validJpeg = readFileSync("public/images/about/profile.webp"); // read only (really a JPEG despite the name)
 const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200, 1)]);
 // Well-formed WebP header padded past 2MB.
 const oversize = Buffer.alloc(2 * 1024 * 1024 + 4096);
@@ -119,8 +120,24 @@ try {
   check("valid webp → 200 with key, size and dimensions", good.status === 200 && /^\/media\/[a-z0-9-]+\.webp$/.test(item?.url || "") && item.width > 0 && item.height > 0 && item.bytes === validWebp.length, JSON.stringify(good.data));
   if (item) uploadedIds.push(item.id);
 
+  const jpg = await upload(editorCookie, validJpeg, { filename: "smoke-p3a-b.jpg", type: "image/jpeg" });
+  const jpgItem = jpg.data?.item;
+  check(
+    "valid jpeg (no-WebP browser fallback) → 200 with .jpg key and dimensions",
+    jpg.status === 200 && /^\/media\/[a-z0-9-]+\.jpg$/.test(jpgItem?.url || "") && jpgItem.width === 1280 && jpgItem.height === 720 && jpgItem.bytes === validJpeg.length,
+    JSON.stringify(jpg.data),
+  );
+  if (jpgItem) {
+    uploadedIds.push(jpgItem.id);
+    const pubJpg = await fetch(`${BASE}${jpgItem.url}`);
+    const pubJpgBytes = Buffer.from(await pubJpg.arrayBuffer());
+    check("GET /media/<key>.jpg → 200 image/jpeg", pubJpg.status === 200 && pubJpg.headers.get("content-type") === "image/jpeg" && pubJpgBytes.equals(validJpeg));
+  }
   const pngRes = await upload(editorCookie, png, { filename: "fake.webp" });
-  check("png renamed .webp → 400 not-webp", pngRes.status === 400 && pngRes.data?.code === "not-webp", `${pngRes.status} ${pngRes.data?.code}`);
+  check("png renamed .webp → 400 bad-image", pngRes.status === 400 && pngRes.data?.code === "bad-image", `${pngRes.status} ${pngRes.data?.code}`);
+  const fakeJpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]), Buffer.alloc(200, 0)]);
+  const fakeJpegRes = await upload(editorCookie, fakeJpeg, { filename: "fake.jpg", type: "image/jpeg" });
+  check("truncated jpeg header → 400 bad-image", fakeJpegRes.status === 400 && fakeJpegRes.data?.code === "bad-image", `${fakeJpegRes.status} ${fakeJpegRes.data?.code}`);
   const big = await upload(editorCookie, oversize, { filename: "big.webp" });
   check("over 2MB → 400 too-large", big.status === 400 && big.data?.code === "too-large", `${big.status} ${big.data?.code}`);
   const noAlt = await upload(editorCookie, validWebp, { alt: null });
@@ -135,7 +152,7 @@ try {
   const pub = await fetch(`${BASE}${item.url}`);
   const pubBytes = Buffer.from(await pub.arrayBuffer());
   check("GET /media/:key → 200 image/webp", pub.status === 200 && pub.headers.get("content-type") === "image/webp" && pubBytes.equals(validWebp));
-  check("long immutable cache header", /max-age=31536000/.test(pub.headers.get("cache-control") || "") && /immutable/.test(pub.headers.get("cache-control") || ""), pub.headers.get("cache-control"));
+  check("one-day cache header (not immutable)", pub.headers.get("cache-control") === "public, max-age=86400", pub.headers.get("cache-control"));
   check("unknown key → 404", (await fetch(`${BASE}/media/does-not-exist.webp`)).status === 404);
 
   console.log("List / edit / permissions");

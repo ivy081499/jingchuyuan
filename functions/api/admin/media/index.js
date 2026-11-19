@@ -1,11 +1,12 @@
 // GET  /api/admin/media?q=&page=&trashed=1 — library list (spec M12), newest first, 24 per page.
 // POST /api/admin/media — upload (multipart: file, alt, filename). The browser already compressed it to
-// WebP; the API checks the real file header, size (≤ 2MB) and alt again.
+// WebP (JPEG where the browser cannot encode WebP); the API checks the real file header, size (≤ 2MB) and alt again.
 import { audit } from "../../../../server/lib/audit.js";
 import { getAuth, requirePermission } from "../../../../server/lib/guard.js";
 import { fail, ok } from "../../../../server/lib/http.js";
 import {
   cleanFilename,
+  detectImage,
   getMediaRow,
   MEDIA_ALT_MAX,
   MEDIA_MAX_BYTES,
@@ -13,7 +14,6 @@ import {
   newMediaKey,
   toMediaItem,
 } from "../../../../server/lib/media.js";
-import { parseWebp } from "../../../../server/lib/webp.js";
 
 const PAGE_SIZE = 24;
 const MULTIPART_OVERHEAD = 64 * 1024;
@@ -74,13 +74,13 @@ export async function onRequestPost(context) {
   if (file.size > MEDIA_MAX_BYTES) return tooLarge();
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes.length > MEDIA_MAX_BYTES) return tooLarge();
-  const info = parseWebp(bytes);
-  if (!info) return fail(400, "not-webp", "檔案不是有效的 WebP 圖片，請重新選擇圖片上傳");
+  const info = detectImage(bytes);
+  if (!info) return fail(400, "bad-image", "檔案不是有效的 WebP 或 JPEG 圖片，請重新選擇圖片上傳");
 
   const filenameValue = form.get("filename");
   const filename = cleanFilename(typeof filenameValue === "string" && filenameValue.trim() ? filenameValue : file.name);
-  const key = newMediaKey();
-  await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: "image/webp" } });
+  const key = newMediaKey(info.ext);
+  await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: info.contentType } });
 
   let inserted;
   try {

@@ -1,8 +1,12 @@
 // Media references (spec M12). Shared by the content schema, the API and the admin UI.
 // Content stores images as site paths: legacy files "/images/..." or library items "/media/<key>".
 
-/** R2 object key of a library item: lowercase letters, digits and "-", ending in ".webp". */
-export const MEDIA_KEY_PATTERN = /^[a-z0-9][a-z0-9-]{0,79}\.webp$/;
+/** R2 object key of a library item: lowercase letters, digits and "-", ending in ".webp" (or ".jpg" when the
+ * uploading browser cannot encode WebP, e.g. iPhone Safari). */
+export const MEDIA_KEY_PATTERN = /^[a-z0-9][a-z0-9-]{0,79}\.(webp|jpg)$/;
+
+/** Content-Type of a library item, from its key's extension. */
+export const mediaContentType = (key) => (String(key).endsWith(".jpg") ? "image/jpeg" : "image/webp");
 
 export const mediaUrl = (key) => `/media/${key}`;
 

@@ -10,7 +10,7 @@ const emit = defineEmits(["unauthorized"]);
   <section class="panel media-panel">
     <h1>媒體庫</h1>
     <p class="muted">
-      網站使用的圖片都放在這裡。上傳時會自動壓縮成 WebP；每張圖都要填說明文字。正在被頁面使用的圖片不能刪除。
+      網站使用的圖片都放在這裡。上傳時會自動壓縮（WebP，部分手機瀏覽器為 JPG）；每張圖都要填說明文字。正在被頁面使用的圖片不能刪除。
       <template v-if="!props.canEdit">您的帳號只能檢視。</template>
     </p>
     <MediaBrowser mode="manage" :can-edit="props.canEdit" @unauthorized="emit('unauthorized')" />

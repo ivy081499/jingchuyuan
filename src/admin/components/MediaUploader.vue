@@ -80,7 +80,7 @@ async function upload() {
       <span v-if="busy === 'compress'">壓縮中，請稍候…</span>
       <template v-else>
         <strong>拖曳圖片到這裡，或點這裡選擇圖片</strong>
-        <small>JPG、PNG、WebP、HEIC，原檔 15MB 以內；會自動縮到長邊 2400px 並轉成 WebP</small>
+        <small>JPG、PNG、WebP、HEIC，原檔 15MB 以內；會自動縮到長邊 2400px 並轉成 WebP（不支援的瀏覽器改存 JPG）</small>
       </template>
     </label>
     <input :id="inputId" ref="fileInput" class="sr-only" type="file" :accept="ACCEPT" :disabled="Boolean(busy)" @change="take($event.target.files)" />

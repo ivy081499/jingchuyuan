@@ -1,5 +1,5 @@
 // Media library helpers for the admin UI (spec M12): browser-side compression and upload.
-// The API checks everything again (WebP header, ≤ 2MB, alt); these checks only give early, clear errors.
+// The API checks everything again (WebP / JPEG header, ≤ 2MB, alt); these checks only give early, clear errors.
 import { api } from "./api.js";
 
 export const ORIGINAL_MAX_BYTES = 15 * 1024 * 1024;
@@ -42,10 +42,22 @@ async function decode(file) {
   }
 }
 
-const toBlob = (canvas, quality) => new Promise((resolve) => canvas.toBlob(resolve, "image/webp", quality));
+const toBlob = (canvas, type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+
+// Some browsers (iPhone Safari) cannot encode WebP: toBlob then silently returns PNG. Checked once on a 1×1 canvas.
+let webpSupport = null;
+function canEncodeWebp() {
+  if (!webpSupport) {
+    const probe = document.createElement("canvas");
+    probe.width = probe.height = 1;
+    webpSupport = toBlob(probe, "image/webp", 0.8).then((blob) => blob?.type === "image/webp");
+  }
+  return webpSupport;
+}
 
 /**
  * Resizes (longest side ≤ 2400px) and converts to WebP (quality ≈ 0.82, lower only if still over 2MB).
+ * Browsers that cannot encode WebP get JPEG instead, with the same size rules (transparent areas become white).
  * @returns {Promise<{ blob: Blob, width: number, height: number, filename: string }>}
  * @throws Error with a message for the user
  */
@@ -72,22 +84,25 @@ export async function compressImage(file) {
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
+  const type = (await canEncodeWebp()) ? "image/webp" : "image/jpeg";
+  if (type === "image/jpeg") {
+    ctx.fillStyle = "#fff"; // JPEG has no transparency
+    ctx.fillRect(0, 0, width, height);
+  }
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(source, 0, 0, width, height);
   source.close?.();
 
   let blob = null;
   for (const quality of QUALITIES) {
-    blob = await toBlob(canvas, quality);
-    if (!blob || blob.type !== "image/webp") {
-      throw new Error("這個瀏覽器不支援轉成 WebP 格式，請改用電腦版 Chrome 或 Edge 上傳。");
-    }
+    blob = await toBlob(canvas, type, quality);
+    if (!blob || blob.type !== type) throw new Error("這個瀏覽器無法壓縮圖片，請改用電腦版 Chrome 或 Edge 上傳。");
     if (blob.size <= UPLOAD_MAX_BYTES) break;
   }
   if (blob.size > UPLOAD_MAX_BYTES) throw new Error(`壓縮後仍有 ${formatBytes(blob.size)}，超過 2MB，請換一張細節較少或較小的圖片。`);
 
   const base = file.name.replace(/\.[^.]*$/, "").trim() || "image";
-  return { blob, width, height, filename: `${base}.webp` };
+  return { blob, width, height, filename: `${base}.${type === "image/webp" ? "webp" : "jpg"}` };
 }
 
 /** POST /api/admin/media (multipart). Same result shape as api(). */

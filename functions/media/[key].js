@@ -1,7 +1,7 @@
 // GET /media/:key — public image from the media library (spec M12, §6).
-// Keys are random and never reused, so files are cached for a year as immutable.
+// Cached for one day (not immutable), so an image moved to the trash stops being served within a day.
 // Unknown keys and items in the trash return 404.
-import { MEDIA_KEY_PATTERN } from "../../src/lib/content/media.js";
+import { MEDIA_KEY_PATTERN, mediaContentType } from "../../src/lib/content/media.js";
 
 const notFound = () =>
   new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
@@ -18,8 +18,8 @@ async function serve(context, withBody) {
   if (!object) return notFound();
 
   const headers = new Headers({
-    "Content-Type": "image/webp",
-    "Cache-Control": "public, max-age=31536000, immutable",
+    "Content-Type": mediaContentType(key),
+    "Cache-Control": "public, max-age=86400",
     "X-Content-Type-Options": "nosniff",
     ETag: object.httpEtag,
   });

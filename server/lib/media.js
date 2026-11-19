@@ -4,9 +4,11 @@ import { requirePermission } from "./guard.js";
 import { fail } from "./http.js";
 import { getPublishedContent, loadDrafts } from "./content.js";
 import { CONTENT_MODULES } from "../../src/lib/content/modules.js";
-import { MEDIA_KEY_PATTERN, mediaUrl } from "../../src/lib/content/media.js";
+import { MEDIA_KEY_PATTERN, mediaContentType, mediaUrl } from "../../src/lib/content/media.js";
+import { parseJpeg } from "./jpeg.js";
+import { parseWebp } from "./webp.js";
 
-export { MEDIA_KEY_PATTERN, mediaUrl };
+export { MEDIA_KEY_PATTERN, mediaContentType, mediaUrl };
 
 export const MEDIA_MAX_BYTES = 2 * 1024 * 1024;
 export const MEDIA_ALT_MAX = 120;
@@ -15,8 +17,20 @@ export const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 
-/** New random object key, e.g. "mb2x9k1c-3f9a2b7c.webp" (never reused). */
-export const newMediaKey = () => `${Date.now().toString(36)}-${hex(crypto.getRandomValues(new Uint8Array(5)))}.webp`;
+/** New random object key, e.g. "mb2x9k1c-3f9a2b7c.webp" (never reused). `ext` is "webp" or "jpg". */
+export const newMediaKey = (ext = "webp") => `${Date.now().toString(36)}-${hex(crypto.getRandomValues(new Uint8Array(5)))}.${ext}`;
+
+/**
+ * Checks the real file header: WebP, or JPEG (fallback for browsers that cannot encode WebP).
+ * @returns {{ width: number, height: number, ext: "webp" | "jpg", contentType: string } | null}
+ */
+export function detectImage(bytes) {
+  const webp = parseWebp(bytes);
+  if (webp) return { ...webp, ext: "webp", contentType: "image/webp" };
+  const jpeg = parseJpeg(bytes);
+  if (jpeg) return { ...jpeg, ext: "jpg", contentType: "image/jpeg" };
+  return null;
+}
 
 /** Display file name: last path segment, no control characters, at most 120 chars. */
 export function cleanFilename(value) {
