@@ -18,6 +18,7 @@
     "smoke:p2a": "node scripts/smoke-p2a.mjs",
     "smoke:p2b": "node scripts/smoke-p2b.mjs",
     "smoke:p2c": "node scripts/smoke-p2c.mjs",
+    "smoke:p2d": "node scripts/smoke-p2d.mjs",
     "compare:dist": "node scripts/compare-dist.mjs"
   },
   "dependencies": {
