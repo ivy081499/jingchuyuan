@@ -10,6 +10,7 @@ import SiteSettingsView from "./views/SiteSettingsView.vue";
 import PagesView from "./views/PagesView.vue";
 import CustomPagesView from "./views/CustomPagesView.vue";
 import SeoView from "./views/SeoView.vue";
+import MediaView from "./views/MediaView.vue";
 
 const props = defineProps({
   me: { type: Object, required: true },
@@ -82,6 +83,11 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
       <ServicesView v-else-if="current.key === 'services'" @unauthorized="emit('unauthorized')" />
       <FaqsView v-else-if="current.key === 'faqs'" @unauthorized="emit('unauthorized')" />
       <TestimonialsView v-else-if="current.key === 'testimonials'" @unauthorized="emit('unauthorized')" />
+      <MediaView
+        v-else-if="current.key === 'media'"
+        :can-edit="props.me.permissions.includes('media.edit')"
+        @unauthorized="emit('unauthorized')"
+      />
       <section v-else class="panel">
         <h1>{{ current.label }}</h1>
         <p v-if="current.key === 'forbidden'">您的帳號沒有使用這個功能的權限。</p>
