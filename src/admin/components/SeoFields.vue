@@ -4,6 +4,7 @@
 // Length hints are warnings only (title ≤ 30, description 70–160); hard limits come from the schema.
 import { computed } from "vue";
 import CountedField from "./CountedField.vue";
+import ImageSrcField from "./ImageSrcField.vue";
 
 const props = defineProps({
   entry: { type: Object, required: true }, // { title, description, image?, noindex } — edited in place
@@ -52,11 +53,12 @@ function setImage(value) {
     :hint="descriptionWarning || '建議 70–160 字。'"
     :error="props.errorFor('description')"
   />
-  <CountedField
+  <ImageSrcField
     :model-value="props.entry.image ?? ''"
-    label="分享圖路徑（選填）"
-    hint="留空會使用「全站設定」的預設分享圖，例如 /images/home/hero.webp"
-    :error="props.errorFor('image') && '路徑需以 / 開頭，不能有空白'"
+    label="分享圖（選填）"
+    clearable
+    hint="分享到社群時顯示的圖片；不選會使用「全站設定」的預設分享圖。"
+    :error="props.errorFor('image')"
     @update:model-value="setImage"
   />
   <label class="toggle inline"><input v-model="props.entry.noindex" type="checkbox" />不讓搜尋引擎收錄這一頁</label>

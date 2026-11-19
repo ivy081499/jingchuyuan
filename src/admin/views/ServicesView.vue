@@ -5,6 +5,7 @@ import { z } from "zod";
 import { serviceSchema } from "../../lib/content/schema.js";
 import CollectionEditor from "../components/CollectionEditor.vue";
 import CountedField from "../components/CountedField.vue";
+import ImageSrcField from "../components/ImageSrcField.vue";
 import DraftSaveBar from "../components/DraftSaveBar.vue";
 import { issuesToErrors, useDraft } from "../useDraft.js";
 
@@ -42,11 +43,13 @@ const newService = () => ({
   archived: false,
 });
 
-// Image is reserved for the media library (M12); until then a site path can be typed in.
+// Optional image from the media library (M12); its alt defaults to the library description.
 const imageSrc = (service) => service.image?.src ?? "";
-function setImageSrc(service, value) {
-  const src = value.trim();
+function setImageSrc(service, src) {
   service.image = src ? { src, alt: service.image?.alt || service.name.trim() || "服務圖片", label: "" } : null;
+}
+function onImagePicked(service, item) {
+  if (service.image) service.image.alt = item.alt;
 }
 </script>
 
@@ -82,12 +85,13 @@ function setImageSrc(service, value) {
             <CountedField v-model="item.price" label="價格說明" :max="40" placeholder="例：$2,600 / 1 小時" :error="err(index, 'price')" />
           </div>
           <CountedField v-model="item.description" label="介紹" :max="200" required multiline :rows="4" :error="err(index, 'description')" />
-          <CountedField
+          <ImageSrcField
             :model-value="imageSrc(item)"
             label="圖片（選填）"
-            hint="媒體庫完成後改為從媒體庫選圖；目前可留白"
+            clearable
             :error="err(index, 'image.src') || err(index, 'image')"
             @update:model-value="setImageSrc(item, $event)"
+            @picked="onImagePicked(item, $event)"
           />
           <div class="toggle-row">
             <label class="toggle"><input v-model="item.published" type="checkbox" />上架（顯示在服務方案頁）</label>

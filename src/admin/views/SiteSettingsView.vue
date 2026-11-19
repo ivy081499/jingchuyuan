@@ -4,6 +4,7 @@ import { computed } from "vue";
 import { z } from "zod";
 import { formatCopyright, instagramUrl, lineAppUrl, lineWebUrl, siteSchema } from "../../lib/content/schema.js";
 import CountedField from "../components/CountedField.vue";
+import ImageSrcField from "../components/ImageSrcField.vue";
 import DraftSaveBar from "../components/DraftSaveBar.vue";
 import SortableList from "../components/SortableList.vue";
 import { issuesToErrors, useDraft } from "../useDraft.js";
@@ -115,12 +116,12 @@ function addSocialLink() {
         <legend>預設 SEO</legend>
         <p class="hint">頁面沒有自訂時使用。</p>
         <CountedField v-model="site.defaultSeo.description" label="預設描述" :max="300" multiline :error="err('defaultSeo.description')" />
-        <CountedField
+        <ImageSrcField
           v-model="site.defaultSeo.image"
-          label="預設分享圖路徑"
+          label="預設分享圖"
           required
-          hint="例如 /images/home/hero.webp（媒體庫完成後可直接選圖）"
-          :error="err('defaultSeo.image') && '路徑需以 / 開頭，不能有空白'"
+          :error="err('defaultSeo.image')"
+          @picked="(item) => !site.defaultSeo.imageAlt.trim() && (site.defaultSeo.imageAlt = item.alt)"
         />
         <CountedField v-model="site.defaultSeo.imageAlt" label="分享圖說明文字" :max="120" :error="err('defaultSeo.imageAlt')" />
       </fieldset>
