@@ -5,6 +5,7 @@ import { audit } from "../../../../server/lib/audit.js";
 import { loadDrafts, toDraft, validateModuleDraft } from "../../../../server/lib/content.js";
 import { getAuth, requirePermission } from "../../../../server/lib/guard.js";
 import { fail, json, ok, readJsonBody } from "../../../../server/lib/http.js";
+import { redirectsAfterSlugChanges } from "../../../../src/lib/content/custom-pages.js";
 import { findContentModule } from "../../../../src/lib/content/modules.js";
 
 const MAX_DRAFT_BYTES = 512 * 1024;
@@ -51,17 +52,46 @@ export async function onRequestPut(context) {
   const current = drafts.get(mod.key);
   if (current.revision !== body.revision) return conflict(current);
 
-  const result = validateModuleDraft(mod, body.data, drafts);
+  // M08: renaming a live custom page also adds "old → new" to the redirects (seo draft), in the same save.
+  const seoDraft = drafts.get("seo");
+  const rename =
+    mod.key === "custom_pages" && Array.isArray(body.data?.customPages)
+      ? redirectsAfterSlugChanges(current.data.customPages, body.data.customPages.filter((p) => p && typeof p === "object"), seoDraft.data.redirects)
+      : { redirects: seoDraft.data.redirects, added: [] };
+  const validationDrafts = rename.added.length
+    ? new Map([...drafts, ["seo", { ...seoDraft, data: { ...seoDraft.data, redirects: rename.redirects } }]])
+    : drafts;
+
+  const result = validateModuleDraft(mod, body.data, validationDrafts);
   if (!result.ok) {
     return json({ ok: false, code: "invalid-content", message: "內容有誤，請依提示修正後再儲存", issues: result.issues }, 400);
   }
 
   const now = Date.now();
-  const update = await env.DB.prepare(
+  const saveDraft = env.DB.prepare(
     "UPDATE content_drafts SET data = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE module_key = ? AND revision = ?",
-  )
-    .bind(JSON.stringify(result.data), now, user.id, mod.key, body.revision)
-    .run();
+  ).bind(JSON.stringify(result.data), now, user.id, mod.key, body.revision);
+
+  let update;
+  if (rename.added.length) {
+    // Both drafts change together or not at all (D1 batch = one transaction): the seo update requires the
+    // custom_pages revision we validated against, and the custom_pages update requires the seo update.
+    const seoData = validationDrafts.get("seo").data;
+    const [seoUpdate, pagesUpdate] = await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE content_drafts SET data = ?, revision = revision + 1, updated_at = ?, updated_by = ?
+          WHERE module_key = 'seo' AND revision = ? AND (SELECT revision FROM content_drafts WHERE module_key = ?) = ?`,
+      ).bind(JSON.stringify(seoData), now, user.id, seoDraft.revision, mod.key, body.revision),
+      env.DB.prepare(
+        `UPDATE content_drafts SET data = ?, revision = revision + 1, updated_at = ?, updated_by = ?
+          WHERE module_key = ? AND revision = ?
+            AND EXISTS (SELECT 1 FROM content_drafts WHERE module_key = 'seo' AND revision = ? AND updated_at = ? AND updated_by = ?)`,
+      ).bind(JSON.stringify(result.data), now, user.id, mod.key, body.revision, seoDraft.revision + 1, now, user.id),
+    ]);
+    update = seoUpdate.meta?.changes ? pagesUpdate : seoUpdate;
+  } else {
+    update = await saveDraft.run();
+  }
   if (!update.meta?.changes) {
     // Someone saved between our read and write.
     return conflict(toDraft(await draftRow(env, mod.key)));
@@ -73,8 +103,21 @@ export async function onRequestPut(context) {
     target: `draft:${mod.key}`,
     summary: `儲存草稿：${mod.label}（第 ${body.revision + 1} 版）`,
   });
+  const redirectText = rename.added.map((r) => `${r.from} → ${r.to}`).join("、");
+  if (rename.added.length) {
+    await audit(env, request, {
+      actorId: user.id,
+      action: "draft_saved",
+      target: "draft:seo",
+      summary: `自訂頁面改網址，自動新增轉址：${redirectText}（第 ${seoDraft.revision + 1} 版）`,
+    });
+  }
 
-  return ok({ draft: toDraft(await draftRow(env, mod.key)), message: "已儲存草稿" });
+  return ok({
+    draft: toDraft(await draftRow(env, mod.key)),
+    message: rename.added.length ? `已儲存草稿，並自動新增轉址：${redirectText}` : "已儲存草稿",
+    addedRedirects: rename.added,
+  });
 }
 
 function conflict(current) {

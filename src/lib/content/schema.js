@@ -169,23 +169,31 @@ export const pagesSchema = z.object({
 });
 
 // M08
+export const CUSTOM_PAGE_LIMITS = { blocks: 30, cards: 12, items: 12, qa: 30, buttons: 4 };
+export const CUSTOM_BLOCK_TYPES = ["text", "imageText", "cards", "list", "qa", "buttons", "image"];
+export const CUSTOM_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const blockBase = { id: itemId, visible: z.boolean() };
 export const customBlockSchema = z.discriminatedUnion("type", [
   z.object({ ...blockBase, type: z.literal("text"), heading: text(80), body: text(3000) }),
   z.object({ ...blockBase, type: z.literal("imageText"), heading: text(80), body: text(3000), image: imageSchema, imageSide: z.enum(["left", "right"]) }),
-  z.object({ ...blockBase, type: z.literal("cards"), heading: text(80), cards: z.array(cardSchema) }),
-  z.object({ ...blockBase, type: z.literal("list"), heading: text(80), items: z.array(text(200)) }),
-  z.object({ ...blockBase, type: z.literal("qa"), heading: text(80), items: z.array(z.object({ id: itemId, question: requiredText(60), answer: requiredText(500) })) }),
-  z.object({ ...blockBase, type: z.literal("buttons"), buttons: z.array(buttonSchema).max(4) }),
+  z.object({ ...blockBase, type: z.literal("cards"), heading: text(80), cards: z.array(cardSchema).max(CUSTOM_PAGE_LIMITS.cards) }),
+  z.object({ ...blockBase, type: z.literal("list"), heading: text(80), items: z.array(listText(200)).max(CUSTOM_PAGE_LIMITS.items) }),
+  z.object({
+    ...blockBase,
+    type: z.literal("qa"),
+    heading: text(80),
+    items: z.array(z.object({ id: itemId, question: requiredText(60), answer: requiredText(500) })).max(CUSTOM_PAGE_LIMITS.qa),
+  }),
+  z.object({ ...blockBase, type: z.literal("buttons"), buttons: z.array(buttonSchema).max(CUSTOM_PAGE_LIMITS.buttons) }),
   z.object({ ...blockBase, type: z.literal("image"), image: imageSchema }),
 ]);
 
 export const customPageSchema = z.object({
   id: itemId,
   title: requiredText(40),
-  slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "網址代稱只能用小寫英數與 -").max(60),
+  slug: z.string().max(60).regex(CUSTOM_SLUG_PATTERN, "網址代稱只能用小寫英文、數字與 -（不能以 - 開頭或結尾）"),
   status: z.enum(CUSTOM_PAGE_STATUSES),
-  blocks: z.array(customBlockSchema),
+  blocks: z.array(customBlockSchema).max(CUSTOM_PAGE_LIMITS.blocks),
   seo: seoEntrySchema,
 });
 
@@ -332,9 +340,16 @@ export const siteContentSchema = z
     unique(ctx, content.nav, "id", ["nav"], "選單 id 重複");
     unique(ctx, content.footerNav, "id", ["footerNav"], "頁尾選單 id 重複");
 
+    // M08: custom page paths must not clash with reserved paths or redirect sources.
+    const redirectSources = new Map(content.redirects.map((r, index) => [normalizeRedirectPath(r.from.toLowerCase()), index]));
     content.customPages.forEach((page, index) => {
       if (RESERVED_SLUGS.includes(page.slug)) {
-        ctx.addIssue({ code: "custom", message: `網址代稱為保留字：${page.slug}`, path: ["customPages", index, "slug"] });
+        ctx.addIssue({ code: "custom", message: `網址代稱為保留字或已有固定頁面：${page.slug}`, path: ["customPages", index, "slug"] });
+      }
+      const redirectIndex = redirectSources.get(`/${page.slug}`);
+      if (redirectIndex !== undefined) {
+        ctx.addIssue({ code: "custom", message: `網址 /${page.slug}/ 已設定為轉址來源，請換一個網址代稱或先移除該轉址`, path: ["customPages", index, "slug"] });
+        ctx.addIssue({ code: "custom", message: `這個網址是自訂頁面「${page.title}」的網址，不能設為轉址來源`, path: ["redirects", redirectIndex, "from"] });
       }
     });
 
