@@ -1,0 +1,154 @@
+<script setup>
+import { computed, ref, watch } from "vue";
+import { findModule, MODULE_GROUPS } from "./modules.js";
+import ChangePasswordView from "./views/ChangePasswordView.vue";
+
+const props = defineProps({
+  me: { type: Object, required: true },
+  path: { type: String, required: true },
+});
+const emit = defineEmits(["logout", "unauthorized"]);
+
+const menuOpen = ref(false);
+watch(
+  () => props.path,
+  () => (menuOpen.value = false),
+);
+
+const groups = computed(() =>
+  MODULE_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => props.me.permissions.includes(item.permission)),
+  })).filter((group) => group.items.length > 0),
+);
+
+// "/" → dashboard, "/m/<key>" → module, "/account" → change password
+const current = computed(() => {
+  if (props.path === "/account") return { key: "account", label: "變更密碼" };
+  const key = props.path.startsWith("/m/") ? props.path.slice(3) : "dashboard";
+  const mod = findModule(key);
+  if (!mod) return { key: "missing", label: "找不到頁面" };
+  if (!props.me.permissions.includes(mod.permission)) return { key: "forbidden", label: mod.label };
+  return mod;
+});
+
+const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
+</script>
+
+<template>
+  <div class="shell">
+    <header class="topbar">
+      <button class="menu-toggle" type="button" :aria-expanded="menuOpen" aria-controls="admin-sidebar" @click="menuOpen = !menuOpen">
+        <span aria-hidden="true">☰</span><span class="sr-only">選單</span>
+      </button>
+      <a class="topbar-brand" href="#/">靜初苑<small>網站後台</small></a>
+      <div class="topbar-user">
+        <span class="user-name">{{ props.me.user.name || props.me.user.email }}</span>
+        <span class="role-tag">{{ props.me.user.roleLabel }}</span>
+      </div>
+    </header>
+
+    <nav id="admin-sidebar" class="sidebar" :class="{ open: menuOpen }" aria-label="後台選單">
+      <div v-for="group in groups" :key="group.label" class="nav-group">
+        <p class="nav-group-label">{{ group.label }}</p>
+        <a v-for="item in group.items" :key="item.key" :href="hrefFor(item.key)" :class="{ active: current.key === item.key }">
+          {{ item.label }}
+        </a>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-label">我的帳號</p>
+        <a href="#/account" :class="{ active: current.key === 'account' }">變更密碼</a>
+        <button type="button" class="nav-button" @click="emit('logout')">登出</button>
+      </div>
+      <a class="nav-site-link" href="/" target="_blank" rel="noopener">查看網站</a>
+    </nav>
+    <div v-if="menuOpen" class="backdrop" @click="menuOpen = false"></div>
+
+    <main class="content">
+      <ChangePasswordView v-if="current.key === 'account'" @unauthorized="emit('unauthorized')" />
+      <section v-else class="panel">
+        <h1>{{ current.label }}</h1>
+        <p v-if="current.key === 'forbidden'">您的帳號沒有使用這個功能的權限。</p>
+        <p v-else-if="current.key === 'missing'">這個頁面不存在，請從左側選單選擇功能。</p>
+        <template v-else-if="current.key === 'dashboard'">
+          <p>歡迎回來，{{ props.me.user.name || props.me.user.email }}。</p>
+          <p class="muted">待處理的詢問、尚未發布的修改等資訊，之後會整理在這裡。</p>
+        </template>
+        <p v-else class="muted">這個功能還在準備中，完成後會出現在這裡。</p>
+      </section>
+    </main>
+  </div>
+</template>
+
+<style>
+.shell {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+}
+.topbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--a-line);
+  background: var(--a-surface);
+}
+.topbar-brand { display: flex; align-items: baseline; gap: 10px; color: var(--a-gold); font-size: 20px; letter-spacing: 0.16em; text-decoration: none; }
+.topbar-brand small { color: var(--a-muted); font-size: 12px; letter-spacing: 0.12em; }
+.topbar-user { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 14px; min-width: 0; }
+.user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.role-tag { flex: none; padding: 2px 8px; border: 1px solid var(--a-sage); border-radius: 999px; color: var(--a-sage-dark); font-size: 12px; }
+.menu-toggle { display: none; min-width: 44px; min-height: 44px; border: 1px solid var(--a-line); border-radius: 3px; background: #fff; font-size: 18px; cursor: pointer; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.sidebar { padding: 16px 12px 32px; border-right: 1px solid var(--a-line); background: var(--a-soft); }
+.nav-group { margin-bottom: 18px; }
+.nav-group-label { margin: 0 0 6px 10px; color: var(--a-muted); font-size: 12px; letter-spacing: 0.12em; }
+.sidebar a, .nav-button {
+  display: block;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--a-text);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.sidebar a:hover, .nav-button:hover { background: rgba(189, 146, 82, 0.12); color: var(--a-gold-dark); }
+.sidebar a.active { background: var(--a-surface); color: var(--a-gold-dark); box-shadow: inset 3px 0 0 var(--a-gold); }
+.nav-site-link { color: var(--a-sage-dark) !important; font-size: 14px !important; }
+.content { padding: 28px clamp(16px, 4vw, 40px); min-width: 0; }
+.content .auth-card { width: min(520px, 100%); }
+.panel { max-width: 760px; padding: 28px; border: 1px solid var(--a-line); border-radius: 4px; background: var(--a-surface); }
+.panel h1 { margin: 0 0 12px; color: var(--a-gold-dark); font-size: 24px; font-weight: 500; }
+.muted { color: var(--a-muted); }
+.backdrop { display: none; }
+
+@media (max-width: 800px) {
+  .shell { grid-template-columns: 1fr; }
+  .menu-toggle { display: inline-flex; align-items: center; justify-content: center; }
+  .topbar { position: sticky; top: 0; z-index: 30; padding: 10px 16px; }
+  .topbar-brand small, .user-name { display: none; }
+  .sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 40;
+    width: min(280px, 82vw);
+    overflow-y: auto;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+  }
+  .sidebar.open { transform: none; }
+  .backdrop { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(48, 43, 37, 0.35); }
+  .content { padding: 20px 16px; }
+  .panel { padding: 20px; }
+}
+</style>

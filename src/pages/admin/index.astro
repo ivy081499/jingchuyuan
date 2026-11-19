@@ -1,0 +1,41 @@
+---
+import AdminApp from "../../admin/AdminApp.vue";
+
+const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || "";
+---
+
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>靜初苑後台</title>
+  </head>
+  <body>
+    <AdminApp client:only="vue" turnstileSiteKey={turnstileSiteKey} />
+    <noscript>請開啟瀏覽器的 JavaScript 才能使用後台。</noscript>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --a-bg: #fdfcf9;
+    --a-surface: #ffffff;
+    --a-soft: #f5f1ea;
+    --a-text: #302b25;
+    --a-muted: #706a62;
+    --a-line: #e4ded3;
+    --a-gold: #bd9252;
+    --a-gold-dark: #8f6935;
+    --a-sage: #8c9b83;
+    --a-sage-dark: #58674f;
+    --a-danger: #8f352b;
+    color-scheme: light;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--a-bg); color: var(--a-text); line-height: 1.6; }
+</style>
