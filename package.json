@@ -16,6 +16,7 @@
     "admin:create": "node scripts/create-admin.mjs",
     "smoke:p1": "node scripts/smoke-p1.mjs",
     "smoke:p2a": "node scripts/smoke-p2a.mjs",
+    "smoke:p2b": "node scripts/smoke-p2b.mjs",
     "compare:dist": "node scripts/compare-dist.mjs"
   },
   "dependencies": {

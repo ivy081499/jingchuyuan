@@ -162,6 +162,9 @@ check("≥20 failures from one IP in 10 min → 429", r.status === 429 && r.data
 sql(`DELETE FROM login_attempts WHERE email LIKE 'smoke-p1-%@example.test'`);
 
 console.log("Forgot / reset");
+// The per-IP limit (10 requests / hour) counts earlier runs of this script too.
+// Drop only this script's own request rows (LOCAL DB) so repeated runs stay independent.
+sql(`DELETE FROM audit_log WHERE action = 'password_reset_requested' AND target IN (${q(EMAIL)}, ${q(UNKNOWN)})`);
 const before = sql(`SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ${userId}`)[0].n;
 const f1 = await call("/api/admin/auth/forgot", { method: "POST", body: { email: EMAIL } });
 const f2 = await call("/api/admin/auth/forgot", { method: "POST", body: { email: UNKNOWN } });
