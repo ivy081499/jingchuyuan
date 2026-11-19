@@ -19,6 +19,8 @@ export const CUSTOM_PAGE_STATUSES = ["draft", "published", "archived"];
 
 const text = (max) => z.string().max(max);
 const requiredText = (max) => z.string().trim().min(1).max(max);
+// Required list entry (bullet / paragraph); checked without trimming the stored value.
+const listText = (max) => z.string().max(max).refine((v) => v.trim().length > 0, "請填寫內容，或移除這一項");
 const itemId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/, "id 只能用小寫英數與 -");
 
 // Site-internal path ("/..." but not "//") or https URL.
@@ -83,6 +85,10 @@ export const navItemSchema = z.discriminatedUnion("kind", [
 
 // M07
 const cardSchema = z.object({ id: itemId, title: requiredText(40), body: text(300) });
+// Upper bounds for repeatable items on fixed pages (keep layouts sane).
+export const PAGE_LIST_LIMITS = { items: 12, cards: 12, steps: 12, paragraphs: 30 };
+const bullets = z.array(listText(200)).max(PAGE_LIST_LIMITS.items);
+const cards = z.array(cardSchema).max(PAGE_LIST_LIMITS.cards);
 
 export const pagesSchema = z.object({
   home: z.object({
@@ -98,19 +104,19 @@ export const pagesSchema = z.object({
       eyebrow: text(40),
       title: requiredText(80),
       body: text(600),
-      items: z.array(text(200)),
+      items: bullets,
       image: imageSchema,
     }),
     audience: section({
       eyebrow: text(40),
       title: requiredText(80),
       lead: text(400),
-      cards: z.array(cardSchema),
+      cards,
     }),
     flow: section({
       eyebrow: text(40),
       title: requiredText(80),
-      steps: z.array(cardSchema),
+      steps: z.array(cardSchema).max(PAGE_LIST_LIMITS.steps),
     }),
     // Content comes from `testimonials` (M11).
     feedback: section({
@@ -130,13 +136,13 @@ export const pagesSchema = z.object({
     }),
     // Content comes from `services` (M09).
     list: section({ eyebrow: text(40), title: requiredText(80) }),
-    booking: section({ eyebrow: text(40), title: requiredText(80), items: z.array(text(200)) }),
+    booking: section({ eyebrow: text(40), title: requiredText(80), items: bullets }),
   }),
   about: z.object({
     body: section({
       eyebrow: text(40),
       title: requiredText(80),
-      paragraphs: z.array(text(1000)),
+      paragraphs: z.array(listText(1000)).max(PAGE_LIST_LIMITS.paragraphs),
       image: imageSchema,
     }),
   }),
@@ -218,11 +224,65 @@ export const testimonialSchema = z
   .refine((t) => !t.visible || t.consent, { message: "未取得刊登同意，不可設為顯示", path: ["visible"] });
 
 // M13
+export const REDIRECTS_MAX = 200;
+// Paths that must never be redirected (admin UI, API).
+const RESERVED_REDIRECT_PREFIXES = ["/admin", "/api"];
+export const isReservedRedirectPath = (path) => {
+  const lower = path.toLowerCase();
+  return RESERVED_REDIRECT_PREFIXES.some((prefix) => lower === prefix || lower.startsWith(`${prefix}/`));
+};
 export const redirectSchema = z.object({
   id: itemId,
-  from: z.string().regex(/^\/(?!\/)[^\s]*$/),
-  to: href,
+  // No whitespace / splat / placeholder / query characters: each entry becomes one `_redirects` line.
+  from: z
+    .string()
+    .max(300)
+    .regex(/^\/(?!\/)[^\s*:?#]*$/, "來源須以 / 開頭，且不能含空白或 * : ? #")
+    .refine((v) => !isReservedRedirectPath(v), "後台（/admin）與 API（/api）的網址不能轉址"),
+  to: href.refine((v) => !/\s/.test(v), "目的地不能含空白"),
 });
+
+// "/a/" and "/a" are the same page for duplicate / loop checks.
+const normalizeRedirectPath = (path) => (path.length > 1 ? path.replace(/\/+$/, "") : path);
+
+/**
+ * Cross-item redirect rules: no duplicate sources, no redirect to itself, no loops.
+ * `siteUrl` lets "https://<own site>/x" count as the internal path "/x".
+ * @returns {{ index: number, field: "from" | "to", message: string }[]}
+ */
+export function redirectListIssues(redirects, siteUrl = "") {
+  const issues = [];
+  const internalPath = (to) => {
+    let path = to;
+    if (siteUrl && to.startsWith(siteUrl.replace(/\/+$/, "") + "/")) path = to.slice(siteUrl.replace(/\/+$/, "").length);
+    if (!path.startsWith("/") || path.startsWith("//")) return null;
+    return normalizeRedirectPath(path.split(/[?#]/)[0] || "/");
+  };
+  const targets = new Map();
+  redirects.forEach((r, index) => {
+    const from = normalizeRedirectPath(r.from);
+    if (targets.has(from)) issues.push({ index, field: "from", message: `轉址來源重複：${r.from}` });
+    else targets.set(from, internalPath(r.to));
+  });
+  redirects.forEach((r, index) => {
+    const from = normalizeRedirectPath(r.from);
+    const seen = new Set([from]);
+    let next = internalPath(r.to);
+    if (next === from) {
+      issues.push({ index, field: "to", message: "目的地不能和來源相同" });
+      return;
+    }
+    while (next && targets.has(next)) {
+      if (seen.has(next)) {
+        issues.push({ index, field: "to", message: "轉址形成循環，網頁會一直跳轉打不開" });
+        return;
+      }
+      seen.add(next);
+      next = targets.get(next);
+    }
+  });
+  return issues;
+}
 
 // Public text of the contact form (labels etc.). Field `name` attributes stay fixed in code.
 const formField = (extra = {}) => z.object({ label: requiredText(20), ...extra });
@@ -256,7 +316,7 @@ export const siteContentSchema = z
     faqs: z.array(faqSchema),
     testimonials: z.array(testimonialSchema),
     seo: z.object(Object.fromEntries(FIXED_PAGE_KEYS.map((key) => [key, seoEntrySchema]))),
-    redirects: z.array(redirectSchema),
+    redirects: z.array(redirectSchema).max(REDIRECTS_MAX),
     contactForm: contactFormSchema,
   })
   .superRefine((content, ctx) => {
@@ -266,7 +326,9 @@ export const siteContentSchema = z
     unique(ctx, content.testimonials, "id", ["testimonials"], "回饋 id 重複");
     unique(ctx, content.customPages, "slug", ["customPages"], "網址代稱重複");
     unique(ctx, content.customPages, "id", ["customPages"], "自訂頁 id 重複");
-    unique(ctx, content.redirects, "from", ["redirects"], "轉址來源重複");
+    for (const issue of redirectListIssues(content.redirects, content.site.siteUrl)) {
+      ctx.addIssue({ code: "custom", message: issue.message, path: ["redirects", issue.index, issue.field] });
+    }
     unique(ctx, content.nav, "id", ["nav"], "選單 id 重複");
     unique(ctx, content.footerNav, "id", ["footerNav"], "頁尾選單 id 重複");
 
