@@ -11,7 +11,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "db:migrate:local": "wrangler d1 migrations apply DB --local -c wrangler.local.toml",
-    "dev:functions": "wrangler pages dev dist --port 3100 --d1 DB=00000000-0000-0000-0000-000000000000 --r2 MEDIA=jingchuyuan-media-local",
+    "dev:functions": "wrangler pages dev dist --port 3100 --compatibility-date=2025-09-01 --d1 DB=00000000-0000-0000-0000-000000000000 --r2 MEDIA=jingchuyuan-media-local",
     "dev:full": "astro build && npm run dev:functions",
     "admin:create": "node scripts/create-admin.mjs",
     "smoke:p1": "node scripts/smoke-p1.mjs",
