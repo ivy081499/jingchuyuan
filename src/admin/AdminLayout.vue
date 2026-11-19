@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import { findModule, MODULE_GROUPS } from "./modules.js";
 import ChangePasswordView from "./views/ChangePasswordView.vue";
 import NavMenuView from "./views/NavMenuView.vue";
+import ServicesView from "./views/ServicesView.vue";
 import SiteSettingsView from "./views/SiteSettingsView.vue";
 
 const props = defineProps({
@@ -70,6 +71,7 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
       <ChangePasswordView v-if="current.key === 'account'" @unauthorized="emit('unauthorized')" />
       <SiteSettingsView v-else-if="current.key === 'site'" @unauthorized="emit('unauthorized')" />
       <NavMenuView v-else-if="current.key === 'nav'" @unauthorized="emit('unauthorized')" />
+      <ServicesView v-else-if="current.key === 'services'" @unauthorized="emit('unauthorized')" />
       <section v-else class="panel">
         <h1>{{ current.label }}</h1>
         <p v-if="current.key === 'forbidden'">您的帳號沒有使用這個功能的權限。</p>
