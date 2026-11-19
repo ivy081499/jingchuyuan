@@ -16,11 +16,11 @@ export const fail = (status, code, message, headers = {}) => json({ ok: false, c
 const MAX_BODY_BYTES = 16 * 1024;
 
 /** Reads a small JSON object body; returns null when missing / invalid / too large. */
-export async function readJsonBody(request) {
+export async function readJsonBody(request, maxBytes = MAX_BODY_BYTES) {
   const type = request.headers.get("Content-Type") || "";
   if (!type.toLowerCase().includes("application/json")) return null;
   const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) return null;
+  if (text.length > maxBytes) return null;
   try {
     const value = JSON.parse(text);
     return value && typeof value === "object" && !Array.isArray(value) ? value : null;

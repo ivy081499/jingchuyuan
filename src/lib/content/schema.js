@@ -3,6 +3,9 @@
 // and the admin SPA alike. Text is plain text; "\n" is a line break.
 import { z } from "zod";
 
+// Chinese (Taiwan) default error messages for every schema below.
+z.config(z.locales.zhTW());
+
 export const FIXED_PAGES = /** @type {const} */ ({
   home: "/",
   service: "/service/",
