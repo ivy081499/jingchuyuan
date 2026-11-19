@@ -2,6 +2,7 @@
 // Plain JS + zod so it can be imported by Astro (build), Pages Functions (API)
 // and the admin SPA alike. Text is plain text; "\n" is a line break.
 import { z } from "zod";
+import { isImageReference } from "./media.js";
 
 // Chinese (Taiwan) default error messages for every schema below.
 z.config(z.locales.zhTW());
@@ -29,8 +30,8 @@ const href = z
   .max(500)
   .refine((v) => (v.startsWith("/") && !v.startsWith("//")) || /^https:\/\/[^\s]+$/.test(v), "連結需為站內路徑或 https 網址");
 const httpsUrl = z.string().max(500).regex(/^https:\/\/[^\s]+$/, "網址須為 https");
-// Image reference: site path (/images/... now, /media/... later).
-const imagePath = z.string().max(300).regex(/^\/(?!\/)[^\s]*$/, "圖片路徑格式錯誤");
+// Image reference: legacy static file "/images/..." or media library item "/media/<key>" (M12).
+const imagePath = z.string().max(300).refine(isImageReference, "圖片需從媒體庫選擇（或沿用原有 /images/ 圖片）");
 
 export const imageSchema = z.object({
   src: imagePath,
