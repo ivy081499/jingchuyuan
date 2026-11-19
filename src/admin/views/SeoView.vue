@@ -70,7 +70,7 @@ function addRedirect() {
 
       <fieldset>
         <legend>轉址</legend>
-        <p class="hint">舊網址會永久轉到新網址（301）。來源以 / 開頭；目的地可填站內路徑或 https 網址。後台與 API 的網址不能轉址；自訂頁面正在使用的網址也不能當作來源。上線中的自訂頁面改網址時，會自動在這裡新增轉址。</p>
+        <p class="hint">舊網址會永久轉到新網址（301）。來源以 / 開頭；目的地可填站內路徑或 https 網址。後台、API 與媒體檔案（/media）的網址不能轉址；自訂頁面正在使用的網址也不能當作來源。上線中的自訂頁面改網址時，會自動在這裡新增轉址。</p>
         <SortableList v-model="data.redirects" remove-confirm="確定要移除這筆轉址嗎？" empty-text="目前沒有轉址">
           <template #default="{ item, index }">
             <div class="field-pair redirect-pair">

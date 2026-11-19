@@ -240,8 +240,8 @@ export const testimonialSchema = z
 
 // M13
 export const REDIRECTS_MAX = 200;
-// Paths that must never be redirected (admin UI, API).
-const RESERVED_REDIRECT_PREFIXES = ["/admin", "/api"];
+// Paths that must never be redirected (admin UI, API, media files).
+const RESERVED_REDIRECT_PREFIXES = ["/admin", "/api", "/media"];
 export const isReservedRedirectPath = (path) => {
   const lower = path.toLowerCase();
   return RESERVED_REDIRECT_PREFIXES.some((prefix) => lower === prefix || lower.startsWith(`${prefix}/`));
@@ -253,7 +253,7 @@ export const redirectSchema = z.object({
     .string()
     .max(300)
     .regex(/^\/(?!\/)[^\s*:?#]*$/, "來源須以 / 開頭，且不能含空白或 * : ? #")
-    .refine((v) => !isReservedRedirectPath(v), "後台（/admin）與 API（/api）的網址不能轉址"),
+    .refine((v) => !isReservedRedirectPath(v), "後台（/admin）、API（/api）與媒體檔案（/media）的網址不能轉址"),
   to: href.refine((v) => !/\s/.test(v), "目的地不能含空白"),
 });
 
