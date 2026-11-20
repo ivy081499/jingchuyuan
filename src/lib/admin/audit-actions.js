@@ -23,6 +23,10 @@ export const AUDIT_ACTIONS = {
   system_settings_updated: "修改保存期限設定",
   content_exported: "匯出全站內容",
   content_imported: "匯入內容為草稿",
+  form_settings_updated: "修改表單設定",
+  form_settings_test_email: "寄送表單測試信",
+  inquiry_deleted: "刪除詢問紀錄",
+  inquiries_exported: "匯出詢問紀錄",
 };
 
 export const auditActionLabel = (action) => AUDIT_ACTIONS[action] || `其他操作（${action}）`;

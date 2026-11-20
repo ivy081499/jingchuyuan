@@ -208,17 +208,30 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
   const contactSubmitButton = contactForm?.querySelector<HTMLButtonElement>(
     'button[type="submit"]',
   );
-  const requiredFieldMessages = new Map<string, string>([
-    ["姓名或暱稱", "請填寫姓名或暱稱"],
-    ["想詢問的服務", "請選擇想詢問的服務"],
-    ["偏好的聯絡方式", "請選擇偏好的聯絡方式"],
-    ["聯絡資料", "請填寫聯絡資料"],
-  ]);
-  const fieldMaxLengths = new Map<string, { max: number; message: string }>([
-    ["姓名或暱稱", { max: 10, message: "姓名或暱稱最多 10 個字" }],
-    ["聯絡資料", { max: 160, message: "聯絡資料最多 160 個字" }],
-    ["想聊的方向", { max: 300, message: "想聊的方向最多 300 個字" }],
-  ]);
+  // Required flags, limits and labels come from the form markup, which is built from the same published
+  // content the form API checks against (M14), so browser and server rules always match.
+  type FormField = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+  const formFields = Array.from(
+    contactForm?.querySelectorAll<FormField>("[data-error-id]") || [],
+  );
+  const fieldLabel = (field: FormField) =>
+    field.closest("label")?.firstChild?.textContent?.trim() || field.name;
+  const requiredFieldMessages = new Map<string, string>(
+    formFields
+      .filter((field) => field.required)
+      .map((field) => [
+        field.name,
+        `${field instanceof HTMLSelectElement ? "請選擇" : "請填寫"}${fieldLabel(field)}`,
+      ]),
+  );
+  const fieldMaxLengths = new Map<string, { max: number; message: string }>(
+    formFields
+      .filter((field) => Number(field.getAttribute("maxlength")) > 0)
+      .map((field) => {
+        const max = Number(field.getAttribute("maxlength"));
+        return [field.name, { max, message: `${fieldLabel(field)}最多 ${max} 個字` }];
+      }),
+  );
 
   const showFormStatus = (message: string, type: "success" | "error") => {
     if (!statusMessage) {
@@ -241,7 +254,9 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
   const getContactAction = () => {
     const localHosts = new Set(["localhost", "127.0.0.1"]);
 
-    if (localHosts.has(window.location.hostname)) {
+    // `astro dev` (port 4321) has no Functions; post to a separate local wrangler on 4322.
+    // Under `wrangler pages dev` the page and the API share one origin.
+    if (localHosts.has(window.location.hostname) && window.location.port === "4321") {
       return "http://127.0.0.1:4322/api/contact";
     }
 
