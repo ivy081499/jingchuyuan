@@ -1,12 +1,12 @@
-// POST /api/admin/redeploy — call the Deploy Hook again for the latest version (super admin, spec M18 A).
+// POST /api/admin/redeploy — call the Deploy Hook again for the latest version (system.manage = super admin, spec M18 A).
 // Does not create a version. Refused while a deploy is in progress (unless older than 15 minutes).
 import { audit } from "../../../server/lib/audit.js";
-import { getAuth, requireRole } from "../../../server/lib/guard.js";
+import { getAuth, requirePermission } from "../../../server/lib/guard.js";
 import { fail, ok } from "../../../server/lib/http.js";
 import { deployInProgress, latestVersionRow, recordDeploy, toVersionInfo, triggerDeploy } from "../../../server/lib/publish.js";
 
 export async function onRequestPost(context) {
-  const denied = requireRole(context, "super_admin");
+  const denied = requirePermission(context, "system.manage");
   if (denied) return denied;
   const { env, request } = context;
   const { user } = getAuth(context);
