@@ -22,6 +22,7 @@
     "compare:dist": "node scripts/compare-dist.mjs",
     "smoke:p3a": "node scripts/smoke-p3a.mjs",
     "smoke:p3b": "node scripts/smoke-p3b.mjs",
+    "smoke:p3c": "node scripts/smoke-p3c.mjs",
     "media:import-legacy": "node scripts/media-import-legacy.mjs"
   },
   "dependencies": {
