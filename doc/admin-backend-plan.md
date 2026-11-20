@@ -334,7 +334,7 @@
 | `admin_sessions` | id、user_id、token_hash、expires_at、last_seen_at、ip、user_agent |
 | `password_resets` | id、user_id、token_hash、expires_at、used_at |
 | `content_drafts` | module_key（PK，如 `site`、`nav`、`page:home`、`services`、`custom_pages`…）、data（JSON）、revision、updated_at、updated_by |
-| `content_versions` | id、data（整站 JSON）、summary、published_at、published_by、deploy_status、deploy_id |
+| `content_versions` | id、data（整站 JSON）、summary、published_at、published_by、deploy_status、deploy_id、deploy_started_at |
 | `media` | id、r2_key、filename、alt、width、height、bytes、uploaded_by、created_at、trashed_at |
 | `inquiries` | id、created_at、name、service、contact_method、contact_value、message、status、email_sent、closed_at |
 | `inquiry_notes` | id、inquiry_id、author_id、body、created_at |

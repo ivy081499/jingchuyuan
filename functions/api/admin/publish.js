@@ -47,11 +47,11 @@ export async function onRequestPost(context) {
   const now = Date.now();
   const hookConfigured = Boolean(String(env.DEPLOY_HOOK_URL || "").trim());
   const inserted = await env.DB.prepare(
-    `INSERT INTO content_versions (data, summary, published_at, published_by, deploy_status)
-     SELECT ?, ?, ?, ?, ?
-      WHERE NOT EXISTS (SELECT 1 FROM content_versions WHERE deploy_status = 'in-progress' AND published_at > ?)`,
+    `INSERT INTO content_versions (data, summary, published_at, published_by, deploy_status, deploy_started_at)
+     SELECT ?, ?, ?, ?, ?, ?
+      WHERE NOT EXISTS (SELECT 1 FROM content_versions WHERE deploy_status = 'in-progress' AND COALESCE(deploy_started_at, published_at) > ?)`,
   )
-    .bind(JSON.stringify(result.content), summary, now, user.id, hookConfigured ? "in-progress" : "skipped-local", now - DEPLOY_STALE_MS)
+    .bind(JSON.stringify(result.content), summary, now, user.id, hookConfigured ? "in-progress" : "skipped-local", now, now - DEPLOY_STALE_MS)
     .run();
   if (!inserted.meta?.changes) return inProgress();
   const versionId = inserted.meta.last_row_id;

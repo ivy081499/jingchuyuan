@@ -74,7 +74,9 @@ export function toVersionInfo(row) {
 
 /** True while a deploy started less than 15 minutes ago has no result. Older ones are marked "unknown". */
 export async function deployInProgress(env, now = Date.now()) {
-  await env.DB.prepare("UPDATE content_versions SET deploy_status = 'unknown' WHERE deploy_status = 'in-progress' AND published_at <= ?")
+  await env.DB.prepare(
+    "UPDATE content_versions SET deploy_status = 'unknown' WHERE deploy_status = 'in-progress' AND COALESCE(deploy_started_at, published_at) <= ?",
+  )
     .bind(now - DEPLOY_STALE_MS)
     .run();
   const row = await env.DB.prepare("SELECT 1 AS busy FROM content_versions WHERE deploy_status = 'in-progress' LIMIT 1").first();
