@@ -4,7 +4,9 @@
 // - requires login except on the public auth endpoints
 // - users flagged must_change_password may only reach me / change-password / logout
 // - no CORS headers are ever added; responses are no-store
+// - signed-in requests start the daily maintenance in the background when it is due (no cron on Pages)
 import { fail } from "../../../server/lib/http.js";
+import { runDailyMaintenanceIfDue } from "../../../server/lib/maintenance.js";
 import { loadSession } from "../../../server/lib/session.js";
 
 const PUBLIC_PATHS = new Set([
@@ -58,6 +60,7 @@ async function adminMiddleware(context) {
         return fail(403, "must-change-password", "請先變更密碼");
       }
     }
+    if (auth && typeof context.waitUntil === "function") context.waitUntil(runDailyMaintenanceIfDue(env));
 
     const response = await context.next();
     const headers = new Headers(response.headers);
