@@ -19,6 +19,7 @@ import AuditView from "./views/AuditView.vue";
 import DashboardView from "./views/DashboardView.vue";
 import SystemView from "./views/SystemView.vue";
 import FormSettingsView from "./views/FormSettingsView.vue";
+import InquiriesView from "./views/InquiriesView.vue";
 
 const props = defineProps({
   me: { type: Object, required: true },
@@ -62,11 +63,28 @@ async function refreshUnpublished() {
   unpublishedTitle.value = result.data.modules.map((mod) => mod.moduleLabel).join("、");
 }
 watch(() => props.path, refreshUnpublished);
+
+// Sidebar badge (spec M15 提醒): number of 新詢問.
+const canViewInquiries = computed(() => props.me.permissions.includes("inquiries.view"));
+const unhandled = ref(0);
+async function refreshUnhandled() {
+  if (!canViewInquiries.value) return;
+  const result = await api("/inquiries/unread");
+  if (result.ok) unhandled.value = result.data.unhandled;
+}
+watch(() => props.path, refreshUnhandled);
+const INQUIRIES_CHANGED_EVENT = "admin:inquiries-changed";
+
 onMounted(() => {
   refreshUnpublished();
+  refreshUnhandled();
   window.addEventListener(DRAFTS_CHANGED_EVENT, refreshUnpublished);
+  window.addEventListener(INQUIRIES_CHANGED_EVENT, refreshUnhandled);
 });
-onBeforeUnmount(() => window.removeEventListener(DRAFTS_CHANGED_EVENT, refreshUnpublished));
+onBeforeUnmount(() => {
+  window.removeEventListener(DRAFTS_CHANGED_EVENT, refreshUnpublished);
+  window.removeEventListener(INQUIRIES_CHANGED_EVENT, refreshUnhandled);
+});
 
 const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
 </script>
@@ -92,6 +110,7 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
         <p class="nav-group-label">{{ group.label }}</p>
         <a v-for="item in group.items" :key="item.key" :href="hrefFor(item.key)" :class="{ active: current.key === item.key }">
           {{ item.label }}
+          <span v-if="item.key === 'inquiries' && unhandled > 0" class="nav-badge" :aria-label="`${unhandled} 筆新詢問`">{{ unhandled }}</span>
         </a>
       </div>
       <div class="nav-group">
@@ -123,6 +142,7 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
       <AuditView v-else-if="current.key === 'audit'" @unauthorized="emit('unauthorized')" />
       <SystemView v-else-if="current.key === 'system'" @unauthorized="emit('unauthorized')" />
       <FormSettingsView v-else-if="current.key === 'form-settings'" @unauthorized="emit('unauthorized')" />
+      <InquiriesView v-else-if="current.key === 'inquiries'" :me="props.me" @unauthorized="emit('unauthorized')" />
       <DashboardView v-else-if="current.key === 'dashboard'" :me="props.me" @unauthorized="emit('unauthorized')" />
       <section v-else class="panel">
         <h1>{{ current.label }}</h1>
@@ -179,6 +199,7 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
 }
 .sidebar a:hover, .nav-button:hover { background: rgba(189, 146, 82, 0.12); color: var(--a-gold-dark); }
 .sidebar a.active { background: var(--a-surface); color: var(--a-gold-dark); box-shadow: inset 3px 0 0 var(--a-gold); }
+.nav-badge { float: right; min-width: 22px; padding: 0 7px; border-radius: 999px; background: var(--a-gold); color: #fff; font-size: 12px; line-height: 20px; text-align: center; }
 .nav-site-link { color: var(--a-sage-dark) !important; font-size: 14px !important; }
 .content { padding: 28px clamp(16px, 4vw, 40px); min-width: 0; }
 .content .auth-card { width: min(520px, 100%); }

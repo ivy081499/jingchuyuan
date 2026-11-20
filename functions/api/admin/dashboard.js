@@ -8,7 +8,7 @@ import { hasPermission } from "../../../src/lib/admin/permissions.js";
 import { findContentModule } from "../../../src/lib/content/modules.js";
 
 async function inquirySummary(env) {
-  // The inquiries module (P4) is not built yet; if the table is missing or unreadable, report zero.
+  // If the table is missing or unreadable, report zero rather than failing the whole dashboard.
   try {
     const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM inquiries WHERE status = 'new'").first();
     const { results } = await env.DB.prepare(
