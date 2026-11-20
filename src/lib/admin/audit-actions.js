@@ -27,6 +27,12 @@ export const AUDIT_ACTIONS = {
   form_settings_test_email: "寄送表單測試信",
   inquiry_deleted: "刪除詢問紀錄",
   inquiries_exported: "匯出詢問紀錄",
+  user_created: "新增管理員（臨時密碼）",
+  user_invited: "新增管理員（邀請信）",
+  user_updated: "修改管理員資料",
+  user_disabled: "停用管理員",
+  user_enabled: "啟用管理員",
+  user_reset_sent: "寄送管理員密碼信",
 };
 
 export const auditActionLabel = (action) => AUDIT_ACTIONS[action] || `其他操作（${action}）`;

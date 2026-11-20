@@ -20,6 +20,7 @@ import DashboardView from "./views/DashboardView.vue";
 import SystemView from "./views/SystemView.vue";
 import FormSettingsView from "./views/FormSettingsView.vue";
 import InquiriesView from "./views/InquiriesView.vue";
+import UsersView from "./views/UsersView.vue";
 
 const props = defineProps({
   me: { type: Object, required: true },
@@ -140,6 +141,7 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
       <PublishView v-else-if="current.key === 'publish'" :is-super-admin="props.me.user.role === 'super_admin'" @unauthorized="emit('unauthorized')" />
       <VersionsView v-else-if="current.key === 'versions'" @unauthorized="emit('unauthorized')" />
       <AuditView v-else-if="current.key === 'audit'" @unauthorized="emit('unauthorized')" />
+      <UsersView v-else-if="current.key === 'users'" @unauthorized="emit('unauthorized')" />
       <SystemView v-else-if="current.key === 'system'" @unauthorized="emit('unauthorized')" />
       <FormSettingsView v-else-if="current.key === 'form-settings'" @unauthorized="emit('unauthorized')" />
       <InquiriesView v-else-if="current.key === 'inquiries'" :me="props.me" @unauthorized="emit('unauthorized')" />
