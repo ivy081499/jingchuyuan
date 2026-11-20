@@ -16,6 +16,7 @@ import MediaView from "./views/MediaView.vue";
 import PublishView from "./views/PublishView.vue";
 import VersionsView from "./views/VersionsView.vue";
 import AuditView from "./views/AuditView.vue";
+import DashboardView from "./views/DashboardView.vue";
 
 const props = defineProps({
   me: { type: Object, required: true },
@@ -118,14 +119,11 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
       <PublishView v-else-if="current.key === 'publish'" :is-super-admin="props.me.user.role === 'super_admin'" @unauthorized="emit('unauthorized')" />
       <VersionsView v-else-if="current.key === 'versions'" @unauthorized="emit('unauthorized')" />
       <AuditView v-else-if="current.key === 'audit'" @unauthorized="emit('unauthorized')" />
+      <DashboardView v-else-if="current.key === 'dashboard'" :me="props.me" @unauthorized="emit('unauthorized')" />
       <section v-else class="panel">
         <h1>{{ current.label }}</h1>
         <p v-if="current.key === 'forbidden'">您的帳號沒有使用這個功能的權限。</p>
         <p v-else-if="current.key === 'missing'">這個頁面不存在，請從左側選單選擇功能。</p>
-        <template v-else-if="current.key === 'dashboard'">
-          <p>歡迎回來，{{ props.me.user.name || props.me.user.email }}。</p>
-          <p class="muted">待處理的詢問、尚未發布的修改等資訊，之後會整理在這裡。</p>
-        </template>
         <p v-else class="muted">這個功能還在準備中，完成後會出現在這裡。</p>
       </section>
     </main>
