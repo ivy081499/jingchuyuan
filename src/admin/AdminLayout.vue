@@ -15,6 +15,7 @@ import SeoView from "./views/SeoView.vue";
 import MediaView from "./views/MediaView.vue";
 import PublishView from "./views/PublishView.vue";
 import VersionsView from "./views/VersionsView.vue";
+import AuditView from "./views/AuditView.vue";
 
 const props = defineProps({
   me: { type: Object, required: true },
@@ -116,6 +117,7 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
       />
       <PublishView v-else-if="current.key === 'publish'" :is-super-admin="props.me.user.role === 'super_admin'" @unauthorized="emit('unauthorized')" />
       <VersionsView v-else-if="current.key === 'versions'" @unauthorized="emit('unauthorized')" />
+      <AuditView v-else-if="current.key === 'audit'" @unauthorized="emit('unauthorized')" />
       <section v-else class="panel">
         <h1>{{ current.label }}</h1>
         <p v-if="current.key === 'forbidden'">您的帳號沒有使用這個功能的權限。</p>
