@@ -17,6 +17,7 @@ import PublishView from "./views/PublishView.vue";
 import VersionsView from "./views/VersionsView.vue";
 import AuditView from "./views/AuditView.vue";
 import DashboardView from "./views/DashboardView.vue";
+import SystemView from "./views/SystemView.vue";
 
 const props = defineProps({
   me: { type: Object, required: true },
@@ -119,6 +120,7 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
       <PublishView v-else-if="current.key === 'publish'" :is-super-admin="props.me.user.role === 'super_admin'" @unauthorized="emit('unauthorized')" />
       <VersionsView v-else-if="current.key === 'versions'" @unauthorized="emit('unauthorized')" />
       <AuditView v-else-if="current.key === 'audit'" @unauthorized="emit('unauthorized')" />
+      <SystemView v-else-if="current.key === 'system'" @unauthorized="emit('unauthorized')" />
       <DashboardView v-else-if="current.key === 'dashboard'" :me="props.me" @unauthorized="emit('unauthorized')" />
       <section v-else class="panel">
         <h1>{{ current.label }}</h1>

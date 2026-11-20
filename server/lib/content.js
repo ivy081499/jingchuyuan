@@ -72,7 +72,7 @@ export function canonicalJson(value) {
 const isPlainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 // Keys present in the input but dropped by the schema (zod strips unknown keys).
-function unknownKeyIssues(input, parsed, path) {
+export function unknownKeyIssues(input, parsed, path) {
   const issues = [];
   if (isPlainObject(input) && isPlainObject(parsed)) {
     for (const key of Object.keys(input)) {
