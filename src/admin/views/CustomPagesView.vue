@@ -1,7 +1,7 @@
 <script setup>
 // M08 自訂頁面 — edits the `custom_pages` draft module.
 // List (草稿／上線／封存) → one page: name, slug, status, block editor, SEO (same fields as M13).
-// Renaming a live page: the API adds "old → new" to the redirects when the draft is saved.
+// Renaming a page that is live on the website (latest published version): the API adds "old → new" to the redirects when the draft is saved.
 import { computed, onMounted, ref, watch } from "vue";
 import { z } from "zod";
 import { CUSTOM_PAGE_LIMITS, CUSTOM_SLUG_PATTERN, customPageSchema, RESERVED_SLUGS } from "../../lib/content/schema.js";
@@ -34,7 +34,20 @@ const BLOCK_TYPES = {
 // Site settings (preview) and redirects (slug clash hints) come from other drafts; the API re-checks everything.
 const site = ref(null);
 const redirectSources = ref([]);
+// Custom pages as published on the website (/api/content), to tell whether a renamed page is live.
+const livePages = ref([]);
+async function loadLivePages() {
+  try {
+    const response = await fetch("/api/content", { headers: { Accept: "application/json" } });
+    const body = await response.json();
+    livePages.value = (body?.data?.customPages || []).filter((p) => p.status === "published");
+  } catch {
+    livePages.value = [];
+  }
+}
+const livePage = (page) => livePages.value.find((p) => p.id === page.id);
 async function loadContext() {
+  loadLivePages();
   const [siteResult, seoResult] = await Promise.all([api("/drafts/site"), api("/drafts/seo")]);
   if (siteResult.status === 401 || seoResult.status === 401) return emit("unauthorized");
   if (siteResult.ok) site.value = siteResult.data.draft.data.site;
@@ -56,7 +69,7 @@ function slugProblem(slug, ownId) {
   const saved = ownId && savedPage({ id: ownId });
   if (redirectSources.value.includes(`/${slug}`) && saved?.slug !== slug) {
     // An automatic redirect back to this page is replaced when renaming back; the API decides.
-    return saved?.status === "published" ? "" : "這個網址已設定為轉址來源，請換一個，或先到「SEO 與轉址」移除該轉址";
+    return livePage({ id: ownId }) ? "" : "這個網址已設定為轉址來源，請換一個，或先到「SEO 與轉址」移除該轉址";
   }
   return "";
 }
@@ -129,9 +142,10 @@ const errorFor = (prefix) => (field) => err(`${prefix}.${field}`);
 
 const renameNotice = computed(() => {
   const saved = page.value && savedPage(page.value);
-  if (!saved || saved.status !== "published" || page.value.status !== "published" || saved.slug === page.value.slug) return "";
+  const online = page.value && livePage(page.value);
+  if (!saved || !online || page.value.status !== "published" || saved.slug === page.value.slug || online.slug === page.value.slug) return "";
   if (!CUSTOM_SLUG_PATTERN.test(page.value.slug)) return "";
-  return `這一頁已上線。儲存後會自動新增轉址：${customPagePath(saved.slug)} → ${customPagePath(page.value.slug)}，舊網址仍能連到這一頁。`;
+  return `這一頁已在網站上。儲存後會自動新增轉址：${customPagePath(online.slug)} → ${customPagePath(page.value.slug)}，舊網址仍能連到這一頁。`;
 });
 
 const newId = (prefix) => `${prefix}-${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;

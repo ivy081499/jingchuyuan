@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // P2d smoke test: custom pages (M08) drafts incl. slug rules and automatic redirects, against LOCAL `wrangler pages dev` (npm run dev:full).
 // Uses only test accounts (*@example.test) in the LOCAL D1 database; they are disabled again at the end.
-// Draft content it changes is saved back to the original value at the end.
+// Draft content it changes is saved back to the original value at the end. The rename check publishes once
+// (local: no deploy is triggered); the versions it creates are deleted again at the end.
 // Also builds the site once with a temporary content file (CONTENT_FILE) holding one live custom page.
 // Usage: npm run smoke:p2d        (SMOKE_BASE_URL defaults to http://127.0.0.1:3100)
 import { execFileSync } from "node:child_process";
@@ -89,6 +90,10 @@ ON CONFLICT(email) DO UPDATE SET role=excluded.role, name=excluded.name, passwor
     )
     .join("\n"),
 );
+
+// Versions created by this test are deleted at the end (published content back to what it was).
+const maxVersionBefore = Number(sql("SELECT COALESCE(MAX(id), 0) AS n FROM content_versions")[0].n);
+const versionSeqBefore = sql("SELECT seq FROM sqlite_sequence WHERE name = 'content_versions'")[0]?.seq ?? null;
 
 const KEYS = ["custom_pages", "seo"];
 const originals = {};
@@ -187,8 +192,21 @@ try {
   const live = clone(pages);
   live.customPages[n].status = "published";
   r = await putDraft(editorCookie, "custom_pages", revisions.custom_pages, live);
-  check("publish page (status 上線) → 200, no redirect yet", r.status === 200 && r.data?.addedRedirects?.length === 0, JSON.stringify(r.data));
+  check("set page 上線 → 200, no redirect yet", r.status === 200 && r.data?.addedRedirects?.length === 0, JSON.stringify(r.data));
   revisions.custom_pages = r.data?.draft?.revision ?? revisions.custom_pages;
+
+  // "Live" = in the latest published version: a page that is only 上線 in the draft gets no redirect.
+  const notLive = clone(live);
+  notLive.customPages[n].slug = `${slug}-unpub`;
+  r = await putDraft(editorCookie, "custom_pages", revisions.custom_pages, notLive);
+  check("rename page never published → 200, no redirect", r.status === 200 && r.data?.addedRedirects?.length === 0, JSON.stringify(r.data));
+  revisions.custom_pages = r.data?.draft?.revision ?? revisions.custom_pages;
+  r = await putDraft(editorCookie, "custom_pages", revisions.custom_pages, live);
+  revisions.custom_pages = r.data?.draft?.revision ?? revisions.custom_pages;
+  check("seo draft unchanged by renaming an unpublished page", (await getDraft("seo")).revision === revisions.seo);
+
+  r = await call("/api/admin/publish", { method: "POST", cookie: editorCookie, body: { summary: "smoke-p2d" } });
+  check("publish (local, no deploy) → page is live", r.status === 200, JSON.stringify(r.data));
 
   const renamed = clone(live);
   renamed.customPages[n].slug = `${slug}-new`;
@@ -206,8 +224,8 @@ try {
   seoNow = await getDraft("seo");
   revisions.seo = seoNow.revision;
   check(
-    "rename back → 200, redirect flipped (no loop, no leftover)",
-    r.status === 200 && seoNow.data.redirects.some((x) => x.from === `/${slug}-new/` && x.to === `/${slug}/`) && !seoNow.data.redirects.some((x) => x.from === `/${slug}/`),
+    "rename back to the live slug → 200, automatic redirect removed (no loop, nothing for the never-live slug)",
+    r.status === 200 && !seoNow.data.redirects.some((x) => x.from === `/${slug}/` || x.from === `/${slug}-new/`),
     JSON.stringify(seoNow.data.redirects),
   );
 
@@ -242,6 +260,9 @@ try {
     const back = await call(`/api/admin/drafts/${key}`, { cookie: editorCookie });
     check(`${key} draft restored to original content`, r.status === 200 && JSON.stringify(back.data?.draft?.data) === JSON.stringify(originals[key].data));
   }
+
+  sql(`DELETE FROM content_versions WHERE id > ${maxVersionBefore};
+${versionSeqBefore === null ? "DELETE FROM sqlite_sequence WHERE name = 'content_versions'" : `UPDATE sqlite_sequence SET seq = ${versionSeqBefore} WHERE name = 'content_versions'`};`);
 
   // ---------- cleanup: sign out and disable the test accounts ----------
   sql(`DELETE FROM admin_sessions WHERE user_id IN (SELECT id FROM admin_users WHERE email IN (${q(EDITOR)}, ${q(SUPPORT)}));

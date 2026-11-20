@@ -1,6 +1,8 @@
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { api } from "./api.js";
 import { findModule, MODULE_GROUPS } from "./modules.js";
+import { DRAFTS_CHANGED_EVENT } from "./publish.js";
 import ChangePasswordView from "./views/ChangePasswordView.vue";
 import NavMenuView from "./views/NavMenuView.vue";
 import ServicesView from "./views/ServicesView.vue";
@@ -11,6 +13,8 @@ import PagesView from "./views/PagesView.vue";
 import CustomPagesView from "./views/CustomPagesView.vue";
 import SeoView from "./views/SeoView.vue";
 import MediaView from "./views/MediaView.vue";
+import PublishView from "./views/PublishView.vue";
+import VersionsView from "./views/VersionsView.vue";
 
 const props = defineProps({
   me: { type: Object, required: true },
@@ -41,6 +45,25 @@ const current = computed(() => {
   return mod;
 });
 
+// Top bar badge (spec M16 未發布提示): how many draft modules differ from the live version.
+const canPublish = computed(() => props.me.permissions.includes("publish"));
+const unpublished = ref(0);
+const unpublishedTitle = ref("");
+async function refreshUnpublished() {
+  if (!canPublish.value) return;
+  const result = await api("/diff");
+  if (result.status === 401) return emit("unauthorized");
+  if (!result.ok) return;
+  unpublished.value = result.data.changedCount;
+  unpublishedTitle.value = result.data.modules.map((mod) => mod.moduleLabel).join("、");
+}
+watch(() => props.path, refreshUnpublished);
+onMounted(() => {
+  refreshUnpublished();
+  window.addEventListener(DRAFTS_CHANGED_EVENT, refreshUnpublished);
+});
+onBeforeUnmount(() => window.removeEventListener(DRAFTS_CHANGED_EVENT, refreshUnpublished));
+
 const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
 </script>
 
@@ -51,6 +74,9 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
         <span aria-hidden="true">☰</span><span class="sr-only">選單</span>
       </button>
       <a class="topbar-brand" href="#/">靜初苑<small>網站後台</small></a>
+      <a v-if="canPublish && unpublished > 0" class="unpublished-badge" href="#/m/publish" :title="unpublishedTitle">
+        有 {{ unpublished }} 個模組尚未發布
+      </a>
       <div class="topbar-user">
         <span class="user-name">{{ props.me.user.name || props.me.user.email }}</span>
         <span class="role-tag">{{ props.me.user.roleLabel }}</span>
@@ -88,6 +114,8 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
         :can-edit="props.me.permissions.includes('media.edit')"
         @unauthorized="emit('unauthorized')"
       />
+      <PublishView v-else-if="current.key === 'publish'" :is-super-admin="props.me.user.role === 'super_admin'" @unauthorized="emit('unauthorized')" />
+      <VersionsView v-else-if="current.key === 'versions'" @unauthorized="emit('unauthorized')" />
       <section v-else class="panel">
         <h1>{{ current.label }}</h1>
         <p v-if="current.key === 'forbidden'">您的帳號沒有使用這個功能的權限。</p>
@@ -120,6 +148,9 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
 }
 .topbar-brand { display: flex; align-items: baseline; gap: 10px; color: var(--a-gold); font-size: 20px; letter-spacing: 0.16em; text-decoration: none; }
 .topbar-brand small { color: var(--a-muted); font-size: 12px; letter-spacing: 0.12em; }
+.unpublished-badge { flex: none; margin-left: auto; padding: 4px 10px; border: 1px solid var(--a-gold); border-radius: 999px; background: rgba(189, 146, 82, 0.1); color: var(--a-gold-dark); font-size: 13px; text-decoration: none; white-space: nowrap; }
+.unpublished-badge:hover { background: rgba(189, 146, 82, 0.2); }
+.unpublished-badge + .topbar-user { margin-left: 0; }
 .topbar-user { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 14px; min-width: 0; }
 .user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .role-tag { flex: none; padding: 2px 8px; border: 1px solid var(--a-sage); border-radius: 999px; color: var(--a-sage-dark); font-size: 12px; }
@@ -174,6 +205,7 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
   .menu-toggle { display: inline-flex; align-items: center; justify-content: center; }
   .topbar { position: sticky; top: 0; z-index: 30; padding: 10px 16px; }
   .topbar-brand small, .user-name { display: none; }
+  .unpublished-badge { flex: 0 1 auto; font-size: 12px; white-space: normal; text-align: center; }
   .sidebar {
     position: fixed;
     top: 0;

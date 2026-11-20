@@ -2,7 +2,7 @@
 // PUT /api/admin/drafts/:key — save it. Body: { revision, data }. The save only
 // succeeds when `revision` matches the stored one (optimistic concurrency, spec M16).
 import { audit } from "../../../../server/lib/audit.js";
-import { loadDrafts, toDraft, validateModuleDraft } from "../../../../server/lib/content.js";
+import { canonicalJson, getPublishedContent, loadDrafts, normalizeContent, toDraft, validateModuleDraft } from "../../../../server/lib/content.js";
 import { getAuth, requirePermission } from "../../../../server/lib/guard.js";
 import { fail, json, ok, readJsonBody } from "../../../../server/lib/http.js";
 import { redirectsAfterSlugChanges } from "../../../../src/lib/content/custom-pages.js";
@@ -52,13 +52,20 @@ export async function onRequestPut(context) {
   const current = drafts.get(mod.key);
   if (current.revision !== body.revision) return conflict(current);
 
-  // M08: renaming a live custom page also adds "old → new" to the redirects (seo draft), in the same save.
+  // M08: renaming a custom page that is live on the website (latest published version) also adds "old → new" to the redirects (seo draft), in the same save.
   const seoDraft = drafts.get("seo");
   const rename =
     mod.key === "custom_pages" && Array.isArray(body.data?.customPages)
-      ? redirectsAfterSlugChanges(current.data.customPages, body.data.customPages.filter((p) => p && typeof p === "object"), seoDraft.data.redirects)
+      ? redirectsAfterSlugChanges(
+          current.data.customPages,
+          body.data.customPages.filter((p) => p && typeof p === "object"),
+          seoDraft.data.redirects,
+          normalizeContent((await getPublishedContent(env)).content).customPages || [],
+        )
       : { redirects: seoDraft.data.redirects, added: [] };
-  const validationDrafts = rename.added.length
+  // Renaming back to the live slug removes an automatic redirect without adding one: the seo draft changes too.
+  const seoChanged = canonicalJson(rename.redirects) !== canonicalJson(seoDraft.data.redirects);
+  const validationDrafts = seoChanged
     ? new Map([...drafts, ["seo", { ...seoDraft, data: { ...seoDraft.data, redirects: rename.redirects } }]])
     : drafts;
 
@@ -73,7 +80,7 @@ export async function onRequestPut(context) {
   ).bind(JSON.stringify(result.data), now, user.id, mod.key, body.revision);
 
   let update;
-  if (rename.added.length) {
+  if (seoChanged) {
     // Both drafts change together or not at all (D1 batch = one transaction): the seo update requires the
     // custom_pages revision we validated against, and the custom_pages update requires the seo update.
     const seoData = validationDrafts.get("seo").data;
@@ -104,18 +111,24 @@ export async function onRequestPut(context) {
     summary: `儲存草稿：${mod.label}（第 ${body.revision + 1} 版）`,
   });
   const redirectText = rename.added.map((r) => `${r.from} → ${r.to}`).join("、");
-  if (rename.added.length) {
+  if (seoChanged) {
     await audit(env, request, {
       actorId: user.id,
       action: "draft_saved",
       target: "draft:seo",
-      summary: `自訂頁面改網址，自動新增轉址：${redirectText}（第 ${seoDraft.revision + 1} 版）`,
+      summary: rename.added.length
+        ? `自訂頁面改網址，自動新增轉址：${redirectText}（第 ${seoDraft.revision + 1} 版）`
+        : `自訂頁面改回線上網址，更新自動轉址（第 ${seoDraft.revision + 1} 版）`,
     });
   }
 
   return ok({
     draft: toDraft(await draftRow(env, mod.key)),
-    message: rename.added.length ? `已儲存草稿，並自動新增轉址：${redirectText}` : "已儲存草稿",
+    message: rename.added.length
+      ? `已儲存草稿，並自動新增轉址：${redirectText}`
+      : seoChanged
+        ? "已儲存草稿，並更新了「SEO 與轉址」中的自動轉址"
+        : "已儲存草稿",
     addedRedirects: rename.added,
   });
 }

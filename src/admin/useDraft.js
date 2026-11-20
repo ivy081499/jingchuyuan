@@ -5,6 +5,7 @@
 // - registers the unsaved-changes guard while the screen is mounted
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api } from "./api.js";
+import { notifyDraftsChanged } from "./publish.js";
 import { setUnsavedGuard } from "./unsaved.js";
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -80,6 +81,7 @@ export function useDraft(key, { onUnauthorized } = {}) {
     }
     apply(result.data.draft);
     notice.value = result.data.message || "已儲存草稿";
+    notifyDraftsChanged();
     return true;
   }
 

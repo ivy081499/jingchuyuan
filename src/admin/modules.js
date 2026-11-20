@@ -16,7 +16,8 @@ export const MODULE_GROUPS = [
       { key: "testimonials", label: "心得回饋", permission: "content.edit" },
       { key: "media", label: "媒體庫", permission: "media.view" },
       { key: "seo", label: "SEO 與轉址", permission: "content.edit" },
-      { key: "publish", label: "發布與版本紀錄", permission: "publish" },
+      { key: "publish", label: "發布", permission: "publish" },
+      { key: "versions", label: "版本紀錄", permission: "publish" },
     ],
   },
   {
