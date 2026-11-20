@@ -39,7 +39,7 @@ TURNSTILE_SECRET_KEY=Cloudflare Turnstile secret key
 CONTACT_ALLOWED_ORIGINS=https://jingchuyuan-1zx.pages.dev,https://jingchuyuan.com
 ```
 
-目前網站提供 LINE / Instagram 與聯絡表單。表單會先經過 Cloudflare Pages Function 的來源檢查、欄位長度限制、Turnstile 驗證與簡單頻率限制，再透過 Resend 從 `noreply@jingchuyuan.com` 寄到 `CONTACT_TO_EMAIL` 指定的信箱。
+目前網站提供 LINE / Instagram 與聯絡表單。表單會先經過 Cloudflare Pages Function 的來源檢查、欄位長度限制、Turnstile 驗證與簡單頻率限制，再透過 Resend 從 `noreply@jingchuyuan.com` 寄到 `CONTACT_TO_EMAIL` 指定的信箱（後台「表單設定」有設定收件信箱時以後台為準），並在有綁定 D1 時寫入後台「詢問紀錄」。寫入紀錄失敗不影響寄信；細節見 `CLOUDFLARE_DEPLOY.md` 的「聯絡表單」。
 
 `jingchuyuan.com` 必須先在 Resend 完成網域驗證，寄信功能才會成功。
 

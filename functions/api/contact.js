@@ -1,15 +1,27 @@
+// Contact form API (spec M09 / M14 / M15).
+// E-mail stays the primary path; the inquiry record in D1 is best effort:
+// - a D1 failure never blocks the e-mail or changes the visitor response
+// - e-mail failed but the record was saved → success to the visitor, record keeps email_sent = 0
+// - both failed → the existing error response
+// Field limits / required "想聊的方向" / service whitelist come from the published content, recipients /
+// subject / messages from form_settings; every read falls back to the built-in defaults (D1 not bound, errors).
+// LOCAL ONLY: with LOCAL_FAKE_MAIL=1 on a localhost request, mail is logged instead of sent (no RESEND_API_KEY
+// needed) and the X-Local-Fault header ("db", "mail", "no-rate-limit", comma separated) simulates failures /
+// skips the in-memory rate limit for the smoke test. Production hosts never match, so none of this applies there.
+import { DEFAULT_FAILURE_MESSAGE, DEFAULT_SUBJECT, DEFAULT_SUCCESS_MESSAGE, getFormRules, getFormSettings } from "../../server/lib/form-settings.js";
+
 const CONTACT_TO_EMAIL = "jingchuyuan1413@gmail.com";
 const CONTACT_FROM_EMAIL = "Jingchuyuan <noreply@jingchuyuan.com>";
 const RESEND_API_URL = "https://api.resend.com/emails";
 const TURNSTILE_API_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const RATE_LIMIT_MAX = 5;
-const FIELD_LIMITS = {
-  "姓名或暱稱": 10,
-  "想詢問的服務": 40,
-  "偏好的聯絡方式": 40,
-  "聯絡資料": 160,
-  "想聊的方向": 300,
+const FIELD_KEYS = {
+  "姓名或暱稱": "name",
+  "想詢問的服務": "service",
+  "偏好的聯絡方式": "method",
+  "聯絡資料": "contact",
+  "想聊的方向": "message",
 };
 const LOCAL_DEV_ORIGINS = ["http://127.0.0.1:4321", "http://localhost:4321"];
 
@@ -27,7 +39,7 @@ const jsonResponse = (body, status = 200, headers = {}) => {
   });
 };
 
-const errorResponse = (code, message = "表單暫時無法送出，請稍後再試，或直接透過 LINE 聯絡。", headers = {}) => {
+const errorResponse = (code, message = DEFAULT_FAILURE_MESSAGE, headers = {}) => {
   return jsonResponse(
     {
       ok: false,
@@ -39,10 +51,10 @@ const errorResponse = (code, message = "表單暫時無法送出，請稍後再�
   );
 };
 
-const successResponse = (headers = {}) => {
+const successResponse = (headers = {}, message = DEFAULT_SUCCESS_MESSAGE) => {
   return jsonResponse({
     ok: true,
-    message: "發送成功",
+    message,
   }, 200, headers);
 };
 
@@ -58,7 +70,39 @@ const logContactError = (code, detail = {}) => {
 
 const getField = (formData, name) => String(formData.get(name) || "").trim();
 
-const isFieldTooLong = ([label, value]) => value.length > FIELD_LIMITS[label];
+const isFieldTooLong = (limits) => ([label, value]) => value.length > limits[FIELD_KEYS[label]];
+
+const isLocalHost = (request) => ["localhost", "127.0.0.1", "[::1]"].includes(new URL(request.url).hostname);
+
+// Local fake mail / fault injection: never active on a real host, and only with LOCAL_FAKE_MAIL=1.
+const isLocalFakeMail = (request, env) => env.LOCAL_FAKE_MAIL === "1" && isLocalHost(request);
+
+const localFaults = (request, env) => {
+  if (!isLocalFakeMail(request, env)) return new Set();
+  return new Set(String(request.headers.get("X-Local-Fault") || "").split(",").map((v) => v.trim()));
+};
+
+const getRecipients = (env, settings) => (settings.recipients.length ? settings.recipients : env.CONTACT_TO_EMAIL || CONTACT_TO_EMAIL);
+
+const saveInquiry = async (env, fields, emailSent, faults) => {
+  try {
+    if (faults.has("db")) throw new Error("simulated D1 failure (local X-Local-Fault)");
+    if (!env.DB) return null;
+    const [name, service, method, contact, message] = fields.map(([, value]) => value);
+    const result = await env.DB.prepare(
+      `INSERT INTO inquiries (created_at, name, service, contact_method, contact_value, message, status, email_sent)
+       VALUES (?, ?, ?, ?, ?, ?, 'new', ?)`,
+    )
+      .bind(Date.now(), name, service, method, contact, message, emailSent ? 1 : 0)
+      .run();
+    return result.meta?.last_row_id ?? null;
+  } catch (error) {
+    logContactError("inquiry-save-failed", {
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+};
 
 const getAllowedOrigins = (request, env) => {
   const currentOrigin = new URL(request.url).origin;
@@ -196,27 +240,33 @@ export async function onRequestPost({ request, env }) {
     return errorResponse("blocked-origin", undefined, responseHeaders);
   }
 
-  if (isRateLimited(request)) {
+  if (!localFaults(request, env).has("no-rate-limit") && isRateLimited(request)) {
     logContactError("rate-limited", {
       clientIp: getClientIp(request),
     });
     return errorResponse("rate-limited", undefined, responseHeaders);
   }
 
-  if (!env.RESEND_API_KEY) {
+  const fakeMail = isLocalFakeMail(request, env);
+
+  if (!env.RESEND_API_KEY && !fakeMail) {
     logContactError("missing-resend-api-key");
     return errorResponse("missing-resend-api-key", undefined, responseHeaders);
   }
+
+  // Never throws: built-in defaults when D1 is missing or unreadable.
+  const settings = await getFormSettings(env);
+  const failureMessage = settings.failureMessage;
 
   try {
     const formData = await request.formData();
 
     if (getField(formData, "_honey")) {
-      return successResponse(responseHeaders);
+      return successResponse(responseHeaders, settings.successMessage);
     }
 
     if (!(await verifyTurnstile(request, env, formData))) {
-      return errorResponse("turnstile-failed", undefined, responseHeaders);
+      return errorResponse("turnstile-failed", failureMessage, responseHeaders);
     }
 
     const fields = [
@@ -227,49 +277,86 @@ export async function onRequestPost({ request, env }) {
       ["想聊的方向", getField(formData, "想聊的方向")],
     ];
 
-    const missingRequired = fields.slice(0, 4).some(([, value]) => !value);
+    // Never throws: built-in limits and "any service" when published content is unavailable.
+    const rules = await getFormRules(env);
+
+    const missingRequired = fields.slice(0, rules.messageRequired ? 5 : 4).some(([, value]) => !value);
 
     if (missingRequired) {
       logContactError("missing-required-field");
-      return errorResponse("missing-required-field", undefined, responseHeaders);
+      return errorResponse("missing-required-field", failureMessage, responseHeaders);
     }
 
-    if (fields.some(isFieldTooLong)) {
+    if (fields.some(isFieldTooLong(rules.limits))) {
       logContactError("field-too-long");
-      return errorResponse("field-too-long", undefined, responseHeaders);
+      return errorResponse("field-too-long", failureMessage, responseHeaders);
     }
 
-    const response = await fetch(RESEND_API_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.RESEND_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: env.CONTACT_FROM_EMAIL || CONTACT_FROM_EMAIL,
-        to: env.CONTACT_TO_EMAIL || CONTACT_TO_EMAIL,
-        subject: "靜初苑網站聯絡表單",
-        html: renderMessageHtml(fields),
-        text: fields.map(([label, value]) => `${label}：${value || "未填寫"}`).join("\n"),
-      }),
-    });
+    if (rules.services && !rules.services.includes(fields[1][1])) {
+      logContactError("invalid-service");
+      return errorResponse("invalid-service", failureMessage, responseHeaders);
+    }
 
-    if (!response.ok) {
-      logContactError("resend-api-error", {
-        status: response.status,
-        body: await response.text(),
-        from: env.CONTACT_FROM_EMAIL || CONTACT_FROM_EMAIL,
-        to: env.CONTACT_TO_EMAIL || CONTACT_TO_EMAIL,
+    const faults = localFaults(request, env);
+    const from = env.CONTACT_FROM_EMAIL || CONTACT_FROM_EMAIL;
+    const to = getRecipients(env, settings);
+    const subject = settings.subject || DEFAULT_SUBJECT;
+    const text = fields.map(([label, value]) => `${label}：${value || "未填寫"}`).join("\n");
+    let emailErrorCode = null;
+
+    try {
+      if (fakeMail) {
+        if (faults.has("mail")) throw new Error("simulated mail failure (local X-Local-Fault)");
+        console.log(`[local-fake-mail] to=${[].concat(to).join(",")} subject=${subject}\n${text}`);
+      } else {
+        const response = await fetch(RESEND_API_URL, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${env.RESEND_API_KEY}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from,
+            to,
+            subject,
+            html: renderMessageHtml(fields),
+            text,
+          }),
+        });
+
+        if (!response.ok) {
+          emailErrorCode = "resend-api-error";
+          logContactError("resend-api-error", {
+            status: response.status,
+            body: await response.text(),
+            from,
+            to,
+          });
+        }
+      }
+    } catch (error) {
+      emailErrorCode = "unexpected-error";
+      logContactError("unexpected-error", {
+        message: error instanceof Error ? error.message : String(error),
       });
-      return errorResponse("resend-api-error", undefined, responseHeaders);
     }
 
-    return successResponse(responseHeaders);
+    const inquiryId = await saveInquiry(env, fields, !emailErrorCode, faults);
+
+    if (emailErrorCode && !inquiryId) {
+      return errorResponse(emailErrorCode, failureMessage, responseHeaders);
+    }
+
+    if (emailErrorCode) {
+      logContactError("email-failed-inquiry-saved", { inquiryId });
+    }
+
+    return successResponse(responseHeaders, settings.successMessage);
   } catch (error) {
     logContactError("unexpected-error", {
       message: error instanceof Error ? error.message : String(error),
     });
-    return errorResponse("unexpected-error", undefined, responseHeaders);
+    return errorResponse("unexpected-error", failureMessage, responseHeaders);
   }
 }
 
