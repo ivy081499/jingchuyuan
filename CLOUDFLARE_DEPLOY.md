@@ -34,6 +34,102 @@ TURNSTILE_SECRET_KEY=Cloudflare Turnstile secret key
 CONTACT_ALLOWED_ORIGINS=https://jingchuyuan-1zx.pages.dev,https://jingchuyuan.com
 ```
 
+## 後台正式環境設定（D1／R2／發布）
+
+> 以下所有 `--remote` 指令都會動到正式 Cloudflare 帳號，**必須由業主執行，或在業主同意後執行**。開發代理不執行任何 `--remote`、部署或真實 API 呼叫。下文 `<…>` 都是代換用的佔位字，不是真實值。
+
+### 1. 建立 D1 資料庫並套用 migrations
+
+```bash
+npx wrangler login
+npx wrangler d1 create jingchuyuan
+```
+
+記下輸出的 `database_id`。複製一份設定檔（已列在 `.gitignore`，**不要 commit**，也不要命名為 `wrangler.toml`，避免 Pages 把它當正式設定）：
+
+```bash
+cp wrangler.local.toml wrangler.remote.toml
+# 編輯 wrangler.remote.toml：database_name = "jingchuyuan"、database_id = "<剛才的 database_id>"
+npx wrangler d1 migrations apply DB --remote -c wrangler.remote.toml
+npx wrangler d1 migrations list DB --remote -c wrangler.remote.toml   # 確認全部已套用
+```
+
+之後新增 migration 時，同樣用 `migrations apply DB --remote -c wrangler.remote.toml` 套用（先部署前套用）。
+
+### 2. 建立 R2 bucket
+
+```bash
+npx wrangler r2 bucket create jingchuyuan-media
+```
+
+圖片經 `/media/<key>` 由 Pages Function 讀出，bucket 不需要開公開存取。網站原有的 `public/images/` 圖片照舊隨網站部署，不必匯入；`npm run media:import-legacy` 只作用在本機。
+
+### 3. Pages 綁定（Settings → Bindings，Production 與 Preview 都要設）
+
+| 類型 | 變數名稱 | 對象 |
+|---|---|---|
+| D1 database | `DB` | `jingchuyuan` |
+| R2 bucket | `MEDIA` | `jingchuyuan-media` |
+
+### 4. 後台需要的環境變數（Settings → Variables and Secrets）
+
+| 名稱 | 類型 | 值（佔位） | 用途 |
+|---|---|---|---|
+| `DEPLOY_HOOK_URL` | Secret | `<Pages → Settings → Builds → Deploy hooks 建立的網址>` | 按「發布」後觸發重新 build |
+| `CF_ACCOUNT_ID` | 文字 | `<帳號 ID>` | 查詢部署狀態 |
+| `CF_PAGES_PROJECT` | 文字 | `<Pages 專案名稱>` | 查詢部署狀態 |
+| `CF_API_TOKEN` | Secret | `<API Token>` | 查詢部署狀態；**最小權限：Account → Cloudflare Pages → Read**，只限本帳號 |
+| `ADMIN_BASE_URL` | 文字 | `https://<正式網域>` | 重設密碼／邀請信裡的連結網址 |
+| `ADMIN_ALLOWED_ORIGINS` | 文字 | `https://<正式網域>,https://<專案>.pages.dev` | 後台寫入 API 允許的來源（逗號分隔；同網址本身一律允許） |
+| `CONTENT_API_URL` | 文字（build 用） | `https://<正式網域>/api/content` | build 時讀已發布內容；**第一次部署先不要設**，見下方 |
+| `ADMIN_FROM_EMAIL` | 文字（選填） | `<寄件者>` | 後台信件寄件者；未設時用 `CONTACT_FROM_EMAIL` |
+
+`RESEND_API_KEY`、Turnstile 兩個 key 沿用聯絡表單的設定，後台登入／忘記密碼也會用到。`CF_ACCOUNT_ID`、`CF_PAGES_PROJECT`、`CF_API_TOKEN` 三個要一起設；少任何一個時後台只顯示「已觸發部署」，不查實際狀態。
+
+### 5. build 順序注意（第一次部署）
+
+build 時 `src/lib/content/load.js` 依序決定內容來源：
+
+- 有 `CONTENT_API_URL` → 抓該網址；抓不到、非 200 或內容不合 schema **直接讓 build 失敗**（Pages 會保留上一版網站，這是刻意設計）。
+- 沒有 `CONTENT_API_URL` → 讀 repo 內的 `content/seed.json`（初始內容）。
+
+它**不會**在 API 失敗時自動改用 seed。第一次部署時 `/api/content` 還不存在，所以：
+
+1. 先**不設** `CONTENT_API_URL` 部署一次 → 網站用 seed 內容建出，`/api/content` 與後台同時上線。
+2. 確認 `https://<正式網域>/api/content` 回 200（還沒發布過時會回 seed 內容，`version` 為 `null`）。
+3. 再設定 `CONTENT_API_URL`，之後每次 build 都讀已發布內容。
+
+### 6. 建立第一位超級管理員（正式 D1）
+
+`npm run admin:create` 只會寫本機資料庫；正式環境用 `--sql-out` 只產生 SQL 檔，由業主執行：
+
+```bash
+ADMIN_PASSWORD='<至少10字元的臨時密碼>' npm run admin:create -- --email <業主Email> --name <姓名> --role super_admin --must-change --sql-out first-admin.sql
+npx wrangler d1 execute DB --remote -c wrangler.remote.toml --file=first-admin.sql
+rm first-admin.sql
+```
+
+用該 Email 與臨時密碼登入 `https://<正式網域>/admin/`，系統會要求先改密碼。其他管理員之後在後台「帳號管理」新增（寄邀請信或產生臨時密碼）。
+
+### 7. 第一次發布
+
+1. 登入後台 → 任一內容模組改一個字並存草稿 → 「發布」。
+2. 「發布」頁看到部署進行中，Pages 後台出現由 Deploy Hook 觸發的新 build。
+3. build 完成後前台出現修改；「版本紀錄」出現第 1 版。
+
+### 8. 上線測試清單（預覽網址或正式網址各跑一次）
+
+- [ ] 登入（含 Turnstile）、登出；錯誤密碼 5 次會鎖 15 分鐘。
+- [ ] 忘記密碼信收得到，連結可用一次。
+- [ ] 帳號管理：新增一位編輯者（邀請信），對方設定密碼後可登入；停用後立即被登出。
+- [ ] 編輯「服務項目」一筆並存草稿，發布後前台更新。
+- [ ] 用 iPhone Safari 在「媒體庫」上傳一張照片（自動轉 JPEG／WebP、需填說明文字），放進頁面並發布，前台顯示正常。
+- [ ] 「版本紀錄」還原上一版 → 再發布，前台回到舊內容。
+- [ ] 前台聯絡表單送出一筆 → 通知信收到、「詢問紀錄」出現該筆。
+- [ ] 「表單設定」寄測試信，收件信箱收到。
+- [ ] 以客服、編輯者帳號各登入一次，確認看不到無權限的功能。
+- [ ] 測試帳號與測試詢問清除（帳號停用即可）。
+
 ## 本機驗證
 
 ```bash

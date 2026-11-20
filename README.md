@@ -44,3 +44,20 @@ CONTACT_ALLOWED_ORIGINS=https://jingchuyuan-1zx.pages.dev,https://jingchuyuan.co
 `jingchuyuan.com` 必須先在 Resend 完成網域驗證，寄信功能才會成功。
 
 `PUBLIC_TURNSTILE_SITE_KEY` 與 `TURNSTILE_SECRET_KEY` 必須一起設定後重新部署；只設定 secret 會讓前端沒有 Turnstile token，表單會送出失敗。
+
+## 後台（/admin）
+
+網站內容、圖片、聯絡表單紀錄與管理員帳號由 `/admin` 後台管理（Pages Functions＋D1＋R2）。規格見 `doc/admin-backend-plan.md`。
+
+本機開發（只用本機 wrangler 的 D1／R2，不連正式環境）：
+
+```bash
+npm run db:migrate:local
+npm run admin:create -- --email you@example.test --password '至少10字元的密碼'
+npm run dev:full            # build 後在 http://127.0.0.1:3100 啟動，後台在 /admin/
+npm run smoke:p1            # 另開終端機；p2a、p2b、p2c、p2d、p3a、p3b、p3c、p4a、p4b 同理
+```
+
+`npm run smoke:p4b` 會逐一呼叫每個 `/api/admin/*` 端點，確認匿名、客服、編輯者、超級管理員的權限都符合規格；新增端點沒有列入測試表時會失敗。
+
+正式環境另需：D1 資料庫與 migrations、R2 bucket、Pages 綁定 `DB`／`MEDIA`、`DEPLOY_HOOK_URL`、`CF_ACCOUNT_ID`、`CF_PAGES_PROJECT`、`CF_API_TOKEN`（Pages Read 權限即可）、`ADMIN_BASE_URL`、`ADMIN_ALLOWED_ORIGINS`、build 用 `CONTENT_API_URL`（第一次部署先不設）。步驟、第一位超級管理員建立方式與上線測試清單見 `CLOUDFLARE_DEPLOY.md`「後台正式環境設定」，所有 `--remote` 指令由業主執行或經業主同意後執行。
