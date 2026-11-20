@@ -1,0 +1,112 @@
+// Publishing (spec M16): all drafts → one validated whole-site version → Pages Deploy Hook.
+// Deploy status values stored in content_versions.deploy_status:
+//   in-progress   hook called, build not known to be finished
+//   success / failure   reported by the Cloudflare Pages API (see deploy-status.js)
+//   skipped-local DEPLOY_HOOK_URL not set (local development): nothing was called
+//   hook-failed   the Deploy Hook request itself failed
+//   unknown       in-progress for more than 15 minutes without a result
+import { canonicalJson, getPublishedContent, loadDrafts, normalizeContent } from "./content.js";
+import { CONTENT_MODULES } from "../../src/lib/content/modules.js";
+import { siteContentSchema } from "../../src/lib/content/schema.js";
+
+export const VERSIONS_KEPT = 50;
+export const DEPLOY_STALE_MS = 15 * 60 * 1000;
+export const SUMMARY_MAX = 200;
+
+const moduleLabelFor = (top) => CONTENT_MODULES.find((mod) => mod.contentKeys.includes(top))?.label || "";
+
+/** Whole-site content object from the draft modules (not yet validated). */
+export function assembleDrafts(drafts) {
+  const content = { schemaVersion: 1 };
+  for (const mod of CONTENT_MODULES) Object.assign(content, drafts.get(mod.key)?.data);
+  return content;
+}
+
+/**
+ * Validates all drafts together as one site.
+ * @returns {{ ok: true, content: object } | { ok: false, issues: { module: string, path: string, message: string }[] }}
+ */
+export function validateSite(drafts) {
+  const result = siteContentSchema.safeParse(assembleDrafts(drafts));
+  if (result.success) return { ok: true, content: result.data };
+  return {
+    ok: false,
+    issues: result.error.issues.slice(0, 50).map((issue) => ({
+      module: moduleLabelFor(issue.path[0]),
+      path: issue.path.join("."),
+      message: issue.message,
+    })),
+  };
+}
+
+/** Drafts and the published content they are compared against (normalized), in one place. */
+export async function loadPublishState(env) {
+  const drafts = await loadDrafts(env);
+  const published = await getPublishedContent(env);
+  return { drafts, published: normalizeContent(published.content), version: published.version };
+}
+
+/** Keys of draft modules that differ from the published content. */
+export function changedModules(drafts, published) {
+  return CONTENT_MODULES.filter((mod) => {
+    const data = drafts.get(mod.key)?.data ?? {};
+    return mod.contentKeys.some((key) => canonicalJson(data[key]) !== canonicalJson(published[key]));
+  }).map((mod) => mod.key);
+}
+
+export const latestVersionRow = (env) =>
+  env.DB.prepare(
+    `SELECT v.id, v.summary, v.published_at, v.published_by, v.deploy_status, v.deploy_id, u.name AS publisher_name, u.email AS publisher_email
+       FROM content_versions v LEFT JOIN admin_users u ON u.id = v.published_by
+      ORDER BY v.id DESC LIMIT 1`,
+  ).first();
+
+export function toVersionInfo(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    summary: row.summary,
+    publishedAt: row.published_at,
+    publishedBy: row.published_by == null ? null : { id: row.published_by, name: row.publisher_name || row.publisher_email || "" },
+    deployStatus: row.deploy_status,
+  };
+}
+
+/** True while a deploy started less than 15 minutes ago has no result. Older ones are marked "unknown". */
+export async function deployInProgress(env, now = Date.now()) {
+  await env.DB.prepare("UPDATE content_versions SET deploy_status = 'unknown' WHERE deploy_status = 'in-progress' AND published_at <= ?")
+    .bind(now - DEPLOY_STALE_MS)
+    .run();
+  const row = await env.DB.prepare("SELECT 1 AS busy FROM content_versions WHERE deploy_status = 'in-progress' LIMIT 1").first();
+  return Boolean(row);
+}
+
+/** Keeps the newest 50 versions. */
+export const pruneVersions = (env) =>
+  env.DB.prepare(`DELETE FROM content_versions WHERE id NOT IN (SELECT id FROM content_versions ORDER BY id DESC LIMIT ${VERSIONS_KEPT})`).run();
+
+/**
+ * Calls the Pages Deploy Hook (POST, no body). Never called when DEPLOY_HOOK_URL is unset.
+ * @returns {Promise<{ status: "in-progress" | "skipped-local" | "hook-failed", deployId: string | null }>}
+ */
+export async function triggerDeploy(env) {
+  const url = String(env.DEPLOY_HOOK_URL || "").trim();
+  if (!url) return { status: "skipped-local", deployId: null };
+  try {
+    const response = await fetch(url, { method: "POST", signal: AbortSignal.timeout(15000) });
+    if (!response.ok) {
+      console.error("deploy-hook-failed", response.status);
+      return { status: "hook-failed", deployId: null };
+    }
+    const body = await response.json().catch(() => null);
+    const id = body?.result?.id;
+    return { status: "in-progress", deployId: typeof id === "string" && id.length <= 100 ? id : null };
+  } catch (error) {
+    console.error("deploy-hook-error", error instanceof Error ? error.message : String(error));
+    return { status: "hook-failed", deployId: null };
+  }
+}
+
+/** Stores the hook result on a version row. */
+export const recordDeploy = (env, versionId, { status, deployId }) =>
+  env.DB.prepare("UPDATE content_versions SET deploy_status = ?, deploy_id = ? WHERE id = ?").bind(status, deployId, versionId).run();
