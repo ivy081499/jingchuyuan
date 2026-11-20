@@ -292,9 +292,10 @@ export async function onRequestPost({ request, env }) {
       return errorResponse("field-too-long", failureMessage, responseHeaders);
     }
 
+    // Not rejected: after a service is unpublished, visitors with the old page open would lose their inquiry
+    // until the rebuild finishes. The 40-char field limit still applies; unknown values are only logged.
     if (rules.services && !rules.services.includes(fields[1][1])) {
-      logContactError("invalid-service");
-      return errorResponse("invalid-service", failureMessage, responseHeaders);
+      logContactError("unknown-service", { service: fields[1][1] });
     }
 
     const faults = localFaults(request, env);

@@ -181,7 +181,10 @@ try {
   check("both failed → 400 with the configured failure message", r.status === 400 && r.data.ok === false && r.data.message === `${TAG} 送出失敗`, JSON.stringify(r.data));
 
   r = await submit({ "想詢問的服務": "不存在的服務" });
-  check("invalid service → 400", r.status === 400 && r.data.code === "invalid-service", JSON.stringify(r.data));
+  check("unknown service (e.g. just unpublished) is still accepted", r.status === 200 && r.data.ok === true, JSON.stringify(r.data));
+  sql(`DELETE FROM inquiries WHERE id = (SELECT MAX(id) FROM inquiries WHERE contact_value LIKE '${TAG}%')`);
+  r = await submit({ "想詢問的服務": "超".repeat(41) });
+  check("service over 40 chars → 400", r.status === 400 && r.data.code === "field-too-long", JSON.stringify(r.data));
   r = await submit({ "姓名或暱稱": "" });
   check("missing name → 400", r.status === 400 && r.data.code === "missing-required-field");
   r = await submit({ "姓名或暱稱": "長".repeat(limits.name + 1) });
@@ -209,7 +212,9 @@ try {
   r = await submit({ "姓名或暱稱": "五個字五個" });
   check("message required by published content → 400 when empty", r.status === 400 && r.data.code === "missing-required-field");
   r = await submit({ "姓名或暱稱": "p4a戊", "想詢問的服務": hidden.name, "想聊的方向": "有內容" });
-  check("service hidden from the form → 400", r.status === 400 && r.data.code === "invalid-service");
+  check("service hidden from the form is still accepted (old page may be open)", r.status === 200 && r.data.ok === true);
+  // Remove that accepted row so the list / CSV / export counts below stay as designed.
+  sql(`DELETE FROM inquiries WHERE id = (SELECT MAX(id) FROM inquiries WHERE contact_value LIKE '${TAG}%')`);
   r = await submit({ "姓名或暱稱": "p4a戊", "想聊的方向": "有內容" });
   check("valid under the lowered rules → success", r.status === 200 && r.data.ok);
   sql(`DELETE FROM content_versions WHERE id = ${tempVersionId}`);
