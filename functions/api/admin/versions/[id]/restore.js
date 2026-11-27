@@ -1,6 +1,7 @@
 // POST /api/admin/versions/:id/restore — copy a published version into the drafts (spec M16 還原).
 // Does not publish. Every module that changes gets its revision bumped, so an editor with the old
 // draft open gets the usual "已被他人修改" conflict instead of overwriting the restored content.
+// The other way round too: if anyone saved one of those drafts after we read them, nothing is restored (409).
 import { audit } from "../../../../../server/lib/audit.js";
 import { canonicalJson, loadDrafts } from "../../../../../server/lib/content.js";
 import { getAuth, requirePermission } from "../../../../../server/lib/guard.js";
@@ -25,16 +26,29 @@ export async function onRequestPost(context) {
   const now = Date.now();
   const changed = CONTENT_MODULES.filter((mod) => canonicalJson(moduleSlice(mod, parsed.data)) !== canonicalJson(drafts.get(mod.key).data));
   if (changed.length) {
-    await env.DB.batch(
-      changed.map((mod) =>
-        env.DB.prepare("UPDATE content_drafts SET data = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE module_key = ?").bind(
-          JSON.stringify(moduleSlice(mod, parsed.data)),
-          now,
-          user.id,
-          mod.key,
+    // First statement aborts the whole batch (one transaction) when any draft moved on since we read it:
+    // json() on a non-JSON string raises an error. Each UPDATE also requires the revision we read.
+    const expected = changed.map(() => "(module_key = ? AND revision = ?)").join(" OR ");
+    const guard = env.DB.prepare(
+      `SELECT CASE WHEN (SELECT COUNT(*) FROM content_drafts WHERE ${expected}) = ? THEN 1 ELSE json('revision-conflict') END AS ok`,
+    ).bind(...changed.flatMap((mod) => [mod.key, drafts.get(mod.key).revision]), changed.length);
+    try {
+      await env.DB.batch([
+        guard,
+        ...changed.map((mod) =>
+          env.DB.prepare("UPDATE content_drafts SET data = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE module_key = ? AND revision = ?").bind(
+            JSON.stringify(moduleSlice(mod, parsed.data)),
+            now,
+            user.id,
+            mod.key,
+            drafts.get(mod.key).revision,
+          ),
         ),
-      ),
-    );
+      ]);
+    } catch (error) {
+      if (!String(error instanceof Error ? error.message : error).includes("JSON")) throw error;
+      return fail(409, "revision-conflict", "有草稿剛被其他人儲存，這次沒有還原；請重新整理後再試");
+    }
   }
 
   const labels = changed.map((mod) => mod.label);
