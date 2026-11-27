@@ -25,6 +25,8 @@ export const AUDIT_ACTIONS = {
   content_imported: "匯入內容為草稿",
   form_settings_updated: "修改表單設定",
   form_settings_test_email: "寄送表單測試信",
+  inquiry_status_changed: "變更詢問狀態",
+  inquiry_note_added: "新增詢問備註",
   inquiry_deleted: "刪除詢問紀錄",
   inquiries_exported: "匯出詢問紀錄",
   user_created: "新增管理員（臨時密碼）",

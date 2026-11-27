@@ -1,4 +1,6 @@
 // POST /api/admin/inquiries/:id/notes — add an internal note { body } (spec M15; super admin, support).
+// Audited without the note text (it may hold personal data).
+import { audit } from "../../../../../server/lib/audit.js";
 import { getAuth, requirePermission } from "../../../../../server/lib/guard.js";
 import { fail, ok, readJsonBody } from "../../../../../server/lib/http.js";
 import { findInquiry, parseId } from "../../../../../server/lib/inquiries.js";
@@ -22,6 +24,7 @@ export async function onRequestPost(context) {
   const result = await env.DB.prepare("INSERT INTO inquiry_notes (inquiry_id, author_id, body, created_at) VALUES (?, ?, ?, ?)")
     .bind(id, user.id, text, now)
     .run();
+  await audit(env, request, { actorId: user.id, action: "inquiry_note_added", target: `inquiry:${id}`, summary: `詢問 #${id} 新增內部備註` });
   return ok({
     note: { id: result.meta?.last_row_id ?? null, body: text, createdAt: now, author: { id: user.id, name: user.name || user.email } },
     message: "已新增備註",

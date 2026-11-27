@@ -1,6 +1,7 @@
 // /api/admin/inquiries/:id (spec M15)
 // GET    — full inquiry, internal notes (author + time) and status history (view: super admin, support)
-// PATCH  — { status, from } change status along the flow; closed_at set on 已結案／無後續 (update: super admin, support)
+// PATCH  — { status, from } change status along the flow; closed_at set on 已結案／無後續 (update: super admin, support);
+//          audited with id and statuses only (inquiry_events go away with the inquiry, the audit log stays)
 // DELETE — permanently delete with its notes and history; audited (super admin)
 import { audit } from "../../../../server/lib/audit.js";
 import { getAuth, requirePermission } from "../../../../server/lib/guard.js";
@@ -80,6 +81,13 @@ export async function onRequestPatch(context) {
   await env.DB.prepare("INSERT INTO inquiry_events (inquiry_id, actor_id, from_status, to_status, at) VALUES (?, ?, ?, ?, ?)")
     .bind(id, user.id, row.status, body.status, now)
     .run();
+  // No personal data in the audit log: id and statuses only.
+  await audit(env, request, {
+    actorId: user.id,
+    action: "inquiry_status_changed",
+    target: `inquiry:${id}`,
+    summary: `詢問 #${id} 狀態：${inquiryStatusLabel(row.status)} → ${inquiryStatusLabel(body.status)}`,
+  });
 
   return ok({ ...(await loadDetail(env, await findInquiry(env, id))), message: `已改為「${inquiryStatusLabel(body.status)}」` });
 }

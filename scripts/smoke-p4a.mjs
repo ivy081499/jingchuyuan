@@ -252,7 +252,11 @@ try {
     check(`support: ${from} → ${to}`, r.status === 200 && r.data.inquiry.status === to && r.data.inquiry.closedAt === null);
   }
   r = await call(`/api/admin/inquiries/${firstId}`, { method: "PATCH", cookie: supportCookie, body: { status: "contacted", from: "booked" } });
-  check("backward booked → contacted refused", r.status === 400 && r.data.code === "invalid-transition");
+  check("correction booked → contacted allowed", r.status === 200 && r.data.inquiry.status === "contacted");
+  r = await call(`/api/admin/inquiries/${firstId}`, { method: "PATCH", cookie: supportCookie, body: { status: "booked", from: "contacted" } });
+  check("contacted → booked again", r.status === 200 && r.data.inquiry.status === "booked");
+  const statusAudit = one(`SELECT summary FROM audit_log WHERE id > ${auditStart} AND action = 'inquiry_status_changed' AND target = 'inquiry:${firstId}' ORDER BY id DESC LIMIT 1`);
+  check("status change is audited without personal data", statusAudit?.summary === `詢問 #${firstId} 狀態：已聯絡 → 已預約`, statusAudit?.summary);
   r = await call(`/api/admin/inquiries/${firstId}`, { method: "PATCH", cookie: supportCookie, body: { status: "closed", from: "new" } });
   check("stale status → 409", r.status === 409);
   r = await call(`/api/admin/inquiries/${firstId}`, { method: "PATCH", cookie: supportCookie, body: { status: "closed", from: "booked" } });
@@ -270,7 +274,8 @@ try {
   check("editor cannot add notes", (await call(`/api/admin/inquiries/${firstId}/notes`, { method: "POST", cookie: editorCookie, body: { body: "x" } })).status === 403);
   r = await call(`/api/admin/inquiries/${firstId}`, { cookie: supportCookie });
   check("detail has 2 notes with author + time", r.data.notes.length === 2 && r.data.notes.every((n) => n.author && n.createdAt) && r.data.notes[1].body === "第二則\n換行");
-  check("detail has 3 status events in order", r.data.events.map((e) => e.to).join(",") === "contacted,booked,closed" && r.data.events[0].actor.name === "P4a 客服");
+  check("detail has 5 status events in order", r.data.events.map((e) => e.to).join(",") === "contacted,booked,contacted,booked,closed" && r.data.events[0].actor.name === "P4a 客服");
+  check("note is audited without its text", one(`SELECT summary FROM audit_log WHERE id > ${auditStart} AND action = 'inquiry_note_added' AND target = 'inquiry:${firstId}' LIMIT 1`)?.summary === `詢問 #${firstId} 新增內部備註`);
 
   // ---------- export / delete permissions ----------
   console.log("Export and delete");
