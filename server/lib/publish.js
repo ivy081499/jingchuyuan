@@ -5,9 +5,10 @@
 //   success / failure   reported by the Cloudflare Pages API (see deploy-status.js)
 //   skipped-local DEPLOY_HOOK_URL not set (local development): nothing was called
 //   hook-failed   the Deploy Hook request itself failed
-//   unknown       in-progress for more than 15 minutes without a result
+//   unknown       in-progress for more than 15 minutes and the Pages API (if configured) had no result;
+//                 the latest version is asked again for a day (refreshLatestDeploy)
 import { canonicalJson, getPublishedContent, loadDrafts, normalizeContent } from "./content.js";
-import { deployApiConfigured } from "./deploy-status.js";
+import { deployApiConfigured, fetchDeployStatus } from "./deploy-status.js";
 import { CONTENT_MODULES } from "../../src/lib/content/modules.js";
 import { siteContentSchema } from "../../src/lib/content/schema.js";
 
@@ -76,8 +77,29 @@ export function toVersionInfo(row) {
   };
 }
 
-/** True while a deploy started less than 15 minutes ago has no result. Older ones are marked "unknown". */
+/** Asks the Pages API for a version's deploy result; stores success / failure. True when one was stored. */
+async function resolveDeploy(env, row) {
+  const status = await fetchDeployStatus(env, { deployId: row.deploy_id, startedAt: row.deploy_started_at ?? row.published_at });
+  if (status !== "success" && status !== "failure") return false;
+  await env.DB.prepare("UPDATE content_versions SET deploy_status = ? WHERE id = ? AND deploy_status IN ('in-progress', 'unknown')")
+    .bind(status, row.id)
+    .run();
+  return true;
+}
+
+/**
+ * True while a deploy started less than 15 minutes ago has no result. Older ones are marked "unknown",
+ * after first asking the Pages API (when configured), so a deploy nobody watched still ends as success / failure.
+ */
 export async function deployInProgress(env, now = Date.now()) {
+  if (deployApiConfigured(env)) {
+    const { results } = await env.DB.prepare(
+      "SELECT id, deploy_id, deploy_started_at, published_at FROM content_versions WHERE deploy_status = 'in-progress' AND COALESCE(deploy_started_at, published_at) <= ?",
+    )
+      .bind(now - DEPLOY_STALE_MS)
+      .all();
+    for (const row of results) await resolveDeploy(env, row);
+  }
   await env.DB.prepare(
     "UPDATE content_versions SET deploy_status = 'unknown' WHERE deploy_status = 'in-progress' AND COALESCE(deploy_started_at, published_at) <= ?",
   )
@@ -85,6 +107,20 @@ export async function deployInProgress(env, now = Date.now()) {
     .run();
   const row = await env.DB.prepare("SELECT 1 AS busy FROM content_versions WHERE deploy_status = 'in-progress' LIMIT 1").first();
   return Boolean(row);
+}
+
+/**
+ * Latest version with its deploy result refreshed from the Pages API (when configured) while it is in progress,
+ * or "unknown" within a day of starting (the API may have been unreachable). Used by the publish page and dashboard.
+ * @returns {Promise<{ busy: boolean, row: object | null }>}
+ */
+export async function refreshLatestDeploy(env, now = Date.now()) {
+  const busy = await deployInProgress(env, now);
+  let row = await latestVersionRow(env);
+  const started = row ? (row.deploy_started_at ?? row.published_at) : 0;
+  const recheck = row?.deploy_status === "in-progress" || (row?.deploy_status === "unknown" && started > now - 24 * 60 * 60 * 1000);
+  if (recheck && deployApiConfigured(env) && (await resolveDeploy(env, row))) row = await latestVersionRow(env);
+  return { busy: busy && row?.deploy_status === "in-progress", row };
 }
 
 /** Keeps the newest 50 versions. */

@@ -3,7 +3,7 @@
 // unhandled inquiries: "inquiries.view").
 import { getAuth, requirePermission } from "../../../server/lib/guard.js";
 import { ok } from "../../../server/lib/http.js";
-import { changedModules, latestVersionRow, loadPublishState, toVersionInfo } from "../../../server/lib/publish.js";
+import { changedModules, loadPublishState, refreshLatestDeploy, toVersionInfo } from "../../../server/lib/publish.js";
 import { hasPermission } from "../../../src/lib/admin/permissions.js";
 import { findContentModule } from "../../../src/lib/content/modules.js";
 
@@ -32,7 +32,7 @@ export async function onRequestGet(context) {
     const { drafts, published } = await loadPublishState(env);
     result.publish = {
       unpublished: changedModules(drafts, published).map((key) => ({ key, label: findContentModule(key)?.label || key })),
-      latest: toVersionInfo(await latestVersionRow(env)),
+      latest: toVersionInfo((await refreshLatestDeploy(env)).row),
     };
   }
   if (hasPermission(role, "inquiries.view")) result.inquiries = await inquirySummary(env);
