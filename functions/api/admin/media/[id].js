@@ -77,6 +77,10 @@ export async function onRequestDelete(context) {
   }
 
   await env.DB.prepare("UPDATE media SET trashed_at = ? WHERE id = ? AND trashed_at IS NULL").bind(Date.now(), row.id).run();
+  // Drop the edge-cached copy of /media/<key> (this data center; others expire within a day, like browsers).
+  if (typeof caches !== "undefined") {
+    await caches.default.delete(new Request(new URL(`/media/${row.r2_key}`, request.url).toString(), { method: "GET" })).catch(() => false);
+  }
   await audit(env, request, {
     actorId: user.id,
     action: "media_trashed",

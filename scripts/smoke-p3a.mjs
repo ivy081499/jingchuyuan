@@ -200,6 +200,9 @@ try {
   }
 
   console.log("Trash / restore");
+  // Served twice first, so the edge cache holds it; trashing must still stop it being served.
+  for (let i = 0; i < 2; i++) await (await fetch(`${BASE}${item.url}`)).arrayBuffer();
+  check("served image is cacheable and repeatable", (await fetch(`${BASE}${item.url}`)).status === 200);
   const trashed = await call(`/api/admin/media/${item.id}`, { method: "DELETE", cookie: editorCookie });
   check("trash unreferenced → 200", trashed.status === 200 && trashed.data.item.trashedAt > 0 && trashed.data.item.purgeAfter > trashed.data.item.trashedAt);
   check("trashed → /media 404", (await fetch(`${BASE}${item.url}`)).status === 404);
