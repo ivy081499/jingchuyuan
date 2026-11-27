@@ -73,11 +73,17 @@ export async function onRequestPost({ request, env }) {
     await recordAttempt(env, email, ip, false);
     let lockedNow = false;
     if (user) {
-      const failures = (user.failed_count || 0) + 1;
-      lockedNow = failures >= MAX_ACCOUNT_FAILURES;
-      await env.DB.prepare("UPDATE admin_users SET failed_count = ?, locked_until = ? WHERE id = ?")
-        .bind(lockedNow ? 0 : failures, lockedNow ? now + LOCK_MS : null, user.id)
-        .run();
+      // One statement, so concurrent wrong passwords cannot all read the same count and skip the lock.
+      const counted = await env.DB.prepare(
+        `UPDATE admin_users
+            SET failed_count = CASE WHEN COALESCE(failed_count, 0) + 1 >= ?1 THEN 0 ELSE COALESCE(failed_count, 0) + 1 END,
+                locked_until = CASE WHEN COALESCE(failed_count, 0) + 1 >= ?1 THEN ?2 ELSE locked_until END
+          WHERE id = ?3
+      RETURNING locked_until`,
+      )
+        .bind(MAX_ACCOUNT_FAILURES, now + LOCK_MS, user.id)
+        .first();
+      lockedNow = counted?.locked_until === now + LOCK_MS;
     } else {
       const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM login_attempts WHERE email = ? AND success = 0 AND at > ?")
         .bind(email, now - LOCK_MS)
