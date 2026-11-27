@@ -72,9 +72,9 @@ const summary = (item) => `${item.name.trim() || "匿名"}：${item.body.trim().
         </template>
         <template #editor="{ item, index }">
           <div class="field-pair">
-            <CountedField v-model="item.name" label="稱呼" :max="20" hint="留白會顯示為匿名" :error="err(index, 'name')" />
+            <CountedField v-model="item.name" label="稱呼" :max="20" hint="留白＝匿名，網站上不顯示稱呼" :error="err(index, 'name')" />
             <div class="field" :class="{ invalid: err(index, 'date') }">
-              <label :for="`${item.id}-date`">日期（選填）</label>
+              <label :for="`${item.id}-date`">日期（選填，有填才顯示）</label>
               <input :id="`${item.id}-date`" v-model="item.date" type="date" />
               <p v-if="err(index, 'date')" class="field-error">日期格式不正確</p>
             </div>

@@ -106,6 +106,9 @@ const pad = (index: number) => String(index + 1).padStart(2, "0");
           {testimonials.map((item) => (
           <blockquote>
             {item.body}
+            {(item.name || item.date) && (
+            <footer class="quote-meta">{[item.name, item.date].filter(Boolean).join("．")}</footer>
+            )}
           </blockquote>
           ))}
         </div>
@@ -176,6 +179,11 @@ const pad = (index: number) => String(index + 1).padStart(2, "0");
     border-bottom: 1px solid var(--color-line);
     color: var(--color-muted);
     font-size: 18px;
+  }
+
+  .quote-meta {
+    margin-top: 8px;
+    font-size: 14px;
   }
 
   @media (max-width: 640px) {
