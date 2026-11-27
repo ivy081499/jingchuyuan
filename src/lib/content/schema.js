@@ -363,6 +363,20 @@ export const siteContentSchema = z
 
     // M06-C: hidden/archived custom pages cannot be in a menu.
     const liveSlugs = new Set(content.customPages.filter((p) => p.status === "published").map((p) => p.slug));
+    // M07 / M08: a button linking to a custom page that is a draft or archived would lead to a missing page.
+    const offlineSlugs = new Set(content.customPages.filter((p) => p.status !== "published").map((p) => p.slug));
+    const checkButtons = (value, path) => {
+      if (Array.isArray(value)) return value.forEach((item, index) => checkButtons(item, [...path, index]));
+      if (!value || typeof value !== "object") return;
+      if (typeof value.label === "string" && typeof value.href === "string") {
+        const slug = value.href.split(/[?#]/)[0].replace(/^\/+|\/+$/g, "").toLowerCase();
+        if (offlineSlugs.has(slug)) ctx.addIssue({ code: "custom", message: `按鈕連到未上線的自訂頁面：/${slug}/`, path: [...path, "href"] });
+        return;
+      }
+      for (const [key, item] of Object.entries(value)) checkButtons(item, [...path, key]);
+    };
+    checkButtons(content.pages, ["pages"]);
+    checkButtons(content.customPages, ["customPages"]);
     for (const menu of ["nav", "footerNav"]) {
       content[menu].forEach((item, index) => {
         if (item.kind === "custom" && !liveSlugs.has(item.slug)) {

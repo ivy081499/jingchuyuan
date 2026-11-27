@@ -187,6 +187,9 @@ try {
   const badLink = clone(pages);
   badLink.customPages[n].blocks[4].buttons[0].href = "javascript:alert(1)";
   await expectRejected("javascript: button link → 400", "custom_pages", badLink, /buttons\.0\.href$/);
+  const toDraftPage = clone(pages);
+  toDraftPage.customPages[n].blocks[4].buttons[0].href = `/${slug}/`;
+  await expectRejected("button linking to a draft custom page → 400", "custom_pages", toDraftPage, new RegExp(`^customPages\\.${n}\\.blocks\\.4\\.buttons\\.0\\.href$`));
 
   console.log("Rename a live page");
   const live = clone(pages);

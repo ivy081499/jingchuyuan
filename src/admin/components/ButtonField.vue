@@ -1,9 +1,25 @@
 <script setup>
-// Button editor: label + link. The link is a fixed site page from a picker,
-// another site path, or an https URL (schema `buttonSchema`).
-import { computed, ref, useId } from "vue";
+// Button editor: label + link. The link is a fixed site page or a live custom page from a picker,
+// another site path, or an https URL (schema `buttonSchema`; links to draft / archived custom pages are refused).
+import { computed, onMounted, ref, useId } from "vue";
+import { customPagePath } from "../../lib/content/custom-pages.js";
 import { FIXED_PAGES } from "../../lib/content/schema.js";
+import { api } from "../api.js";
 import CountedField from "./CountedField.vue";
+
+// Live custom pages (draft status 上線), shared by every button field; reloaded when older than 30 s.
+const livePages = ref([]);
+let loadedAt = 0;
+let loading = null;
+function loadLivePages() {
+  if (loading || Date.now() - loadedAt < 30000) return;
+  loading = api("/drafts/custom_pages")
+    .then((result) => {
+      if (result.ok) livePages.value = result.data.draft.data.customPages.filter((p) => p.status === "published");
+      loadedAt = Date.now();
+    })
+    .finally(() => (loading = null));
+}
 
 const PAGE_LABELS = { home: "首頁", service: "服務方案", about: "緣起", faq: "常見問題", contact: "聯絡" };
 
@@ -14,13 +30,14 @@ const props = defineProps({
 });
 
 const id = useId();
-const pagePaths = Object.values(FIXED_PAGES);
+onMounted(loadLivePages);
+const pagePaths = computed(() => [...Object.values(FIXED_PAGES), ...livePages.value.map((p) => customPagePath(p.slug))]);
 // Set when "other path" / "URL" is picked, so typing e.g. "/faq/" doesn't flip the picker.
 const manual = ref(null);
 const mode = computed(() => {
   if (manual.value) return manual.value;
   const href = props.modelValue.href;
-  if (pagePaths.includes(href)) return href;
+  if (pagePaths.value.includes(href)) return href;
   if (href.startsWith("/") && !href.startsWith("//")) return "path";
   return "url";
 });
@@ -42,6 +59,7 @@ function setMode(value) {
         <select :id="`${id}-mode`" :value="mode" @change="setMode($event.target.value)">
           <optgroup label="站內頁面">
             <option v-for="(path, key) in FIXED_PAGES" :key="key" :value="path">{{ PAGE_LABELS[key] }}（{{ path }}）</option>
+            <option v-for="page in livePages" :key="page.id" :value="customPagePath(page.slug)">{{ page.title }}（{{ customPagePath(page.slug) }}）</option>
             <option value="path">其他站內路徑…</option>
           </optgroup>
           <option value="url">外部網址（https）…</option>
@@ -56,7 +74,7 @@ function setMode(value) {
       inputmode="url"
       required
       :hint="mode === 'url' ? '須以 https:// 開頭' : '以 / 開頭，例如 /faq/'"
-      :error="props.errorFor('href') && '連結需為 / 開頭的站內路徑或 https 網址'"
+      :error="props.errorFor('href') && (props.errorFor('href').includes('未上線') ? props.errorFor('href') : '連結需為 / 開頭的站內路徑或 https 網址')"
     />
   </div>
 </template>
