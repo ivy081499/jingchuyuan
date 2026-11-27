@@ -445,7 +445,7 @@
 | P2 內容模組 | M05–M11、M13 的後台介面＋API＋前台串接；草稿存取 | 本機改服務／FAQ／頁面文字並在草稿看到 |
 | P3 媒體與發布 | M12、M16、M17、M04、M18 | 本機上傳圖、發布、還原可用 |
 | P4 表單與帳號 | M14、M15、`contact.js` 改造、M02、M03 權限全面套用 | 測試表單送出 → 有紀錄；各角色權限正確 |
-| P5 上線準備 | 在 Cloudflare 建 D1／R2／Deploy Hook／API Token、設環境變數、預覽網址完整測試、操作手冊 | **需業主帳號權限，不由開發代理自行執行** |
+| P5 上線準備 | 先在操作者自己的 Cloudflare 帳號開測試站（接 `mine` repo，自建 D1／R2／Deploy Hook／API Token／Turnstile／Resend）完整驗收；再於正式帳號做合併前檢查、合併、上線後檢查，失敗即回退；操作手冊。步驟見 `CLOUDFLARE_DEPLOY.md`「不影響線上網站的上線順序」 | 測試站清單全數通過才合併；正式站只做不改畫面的檢查。**正式帳號需帳號持有人授權，不由開發代理自行執行** |
 
 每階段：開發代理在分支上 commit → 我讀 diff、自己跑 build 與冒煙測試 → 通過才進下一階段。
 
@@ -466,7 +466,11 @@
 
 | 事項 | 說明 |
 |---|---|
-| Cloudflare 權限 | 建 D1、R2、Deploy Hook、API Token |
+| 帳號持有人 | `jingchuyuan.com` 的 Cloudflare（及 Google）帳號屬於業主的朋友；正式站的 D1、R2、Deploy Hook、API Token 都建在這個帳號，帳單也在這裡 |
+| 授權方式 | 帳號持有人在 Cloudflare「Members」邀請操作者 Email，給能管理 Pages、D1、R2 的最小角色；**不共用朋友的 Google 登入** |
+| API Token | 在正式帳號建立，最小權限 Account → Cloudflare Pages → Read，只限該帳號 |
+| 付費決定人 | 若需 Workers Paid（§13 CPU 風險），由帳號持有人與業主決定並在該帳號購買 |
+| 合併與推送同意 | 推 `origin` 任何分支、合併進 main 前都要業主同意（合併即上線，推其他分支也會在正式專案產生預覽部署） |
 | 第一位超級管理員 Email | 初始化帳號用 |
 | 其他管理員與角色 | 誰是編輯、誰是客服 |
 | 詢問資料保存期限 | 預設結案後 12 個月 |
@@ -483,6 +487,10 @@
 | 詢問含個資 | 角色限制、匯出記錄、自動刪除 |
 | 帳號被暴力破解 | Turnstile＋鎖定＋IP 限制 |
 | 密碼雜湊超過免費方案 CPU 限制 | PBKDF2 100,000 次在 Workers 免費方案（每次請求 CPU 約 10ms）可能超時，本機測不出；上線前在正式網址實測登入／改密碼／重設密碼，超時則改用 Workers Paid，不降低迭代次數 |
+| 合併即上線、影響現有表單 | 正式專案接 `origin`，合併 main 立即重建；新版表單在缺 Turnstile 金鑰時拒絕送出（舊版放行）。先在自己帳號的測試站驗收，合併前確認正式環境已設 Turnstile 兩把金鑰與 Resend 金鑰，合併後馬上測表單，失敗即在 Pages Deployments 回退上一版 |
+| 測試信寄到業主信箱 | 測試站 D1 剛建時沒有收件人設定，會退回 `CONTACT_TO_EMAIL`；測試站必設為測試信箱 |
+| 測試站被搜尋引擎收錄 | 測試站 build 設 `SITE_NOINDEX=1`：robots.txt 全站 Disallow、每頁 `X-Robots-Tag: noindex` |
+| 媒體圖片用掉 Functions 免費額度 | 每張 `/media/` 圖片都會執行一次 Function（邊緣快取命中也算），計入免費每天 10 萬次請求；用完時表單 API 與媒體圖片會一起失敗（靜態頁不受影響）。在 Cloudflare 的 Workers & Pages 用量頁定期看請求數；接近上限時改為 R2 綁自訂網域公開讀取，或升級 Workers Paid。目前流量小，先不改程式 |
 | 預覽部署碰到正式資料 | 每個分支的預覽網址都公開；Preview 環境綁獨立的測試 D1／R2（或以 Cloudflare Access 保護預覽網址），不與正式環境共用 |
 | 誤刪 | 封存、回收區、版本還原 |
 | XSS | 純文字輸出、一律跳脫 |
