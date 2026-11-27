@@ -99,6 +99,7 @@ const footerItems = toLinks(footerNav);
         <p>{site.footerTagline}</p>
         <div class="footer-links">
           {footerItems.map((item) => <a href={item.href} data-nav-link>{item.label}</a>)}
+          {site.socialLinks.map((link) => <a href={link.url} target="_blank" rel="noopener">{link.name}</a>)}
         </div>
         <p class="copyright">{formatCopyright(site.copyright)}</p>
       </div>

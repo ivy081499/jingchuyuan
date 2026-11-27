@@ -102,6 +102,7 @@ function addSocialLink() {
 
       <fieldset>
         <legend>其他社群連結</legend>
+        <p class="hint">顯示在頁尾選單後面（以名稱為連結文字），也會提供給搜尋引擎。</p>
         <SortableList v-model="site.socialLinks" remove-confirm="確定要移除這個連結嗎？" empty-text="尚未加入其他社群連結">
           <template #default="{ item, index }">
             <div class="field-pair">
