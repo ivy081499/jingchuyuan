@@ -89,6 +89,12 @@ check("login without Origin → 403 bad-origin", r.status === 403 && r.data?.cod
 r = await call("/api/admin/auth/login", { method: "POST", body: { email: EMAIL, password: PASS_1 }, origin: "https://evil.example" });
 check("login from foreign Origin → 403", r.status === 403 && r.data?.code === "bad-origin");
 
+console.log("Admin page headers");
+{
+  const res = await fetch(`${BASE}/admin/`);
+  check("/admin/ cannot be framed, sends no Referer", res.headers.get("x-frame-options") === "DENY" && /frame-ancestors 'none'/.test(res.headers.get("content-security-policy") || "") && res.headers.get("referrer-policy") === "no-referrer");
+}
+
 console.log("Login");
 // Without TURNSTILE_SECRET_KEY only localhost skips the bot check; any other host is refused.
 {

@@ -425,7 +425,7 @@
 
 | 類別 | 要求 |
 |---|---|
-| 安全 | 密碼雜湊、session token 只存雜湊、權限在 API 檢查、所有輸出跳脫、上傳驗檔頭、管理 API 不設 CORS |
+| 安全 | 密碼雜湊、session token 只存雜湊、權限在 API 檢查、所有輸出跳脫、上傳驗檔頭、管理 API 不設 CORS；`/admin/*` 禁止被嵌入框架（X-Frame-Options、CSP frame-ancestors）、不送 Referer |
 | 效能 | 前台維持靜態；`/api/content`（不給共用快取）、`/media/*` 加快取標頭 |
 | 可用性 | 後台或資料庫故障不影響前台與表單寄信 |
 | 備份 | 每次發布即一份完整快照；M18 可手動匯出 |
