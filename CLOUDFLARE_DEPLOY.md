@@ -40,7 +40,7 @@ CONTACT_ALLOWED_ORIGINS=https://jingchuyuan-1zx.pages.dev,https://jingchuyuan.co
 
 - **推到 `origin/main`（或在 GitHub 合併進 main）＝馬上重建正式網站。** 這個分支會換掉 `functions/`（含聯絡表單），還多了 D1／R2 相依。
 - **推 `origin` 的任何其他分支，也會在正式專案產生一個公開的預覽部署**（用正式專案 Preview 環境的變數與綁定）。
-- 所以測試期間**只推 `mine`**（`ivy081499/jingchuyuan-dev`）；推 `origin` 任何分支都要先經業主同意。
+- 所以測試期間**只推 `mine`**（`ivy081499/jingchuyuan`）；推 `origin` 任何分支都要先經業主同意。本機已設 `remote.pushDefault=mine`，`origin` 的推送網址已停用（要恢復：`git config --unset remote.origin.pushurl`）。
 
 **新版聯絡表單的行為變了**：舊版（main）沒設 `TURNSTILE_SECRET_KEY` 時直接放行；新版在正式網址缺這把金鑰會**拒絕所有送出**，缺 `RESEND_API_KEY` 也會失敗。若正式專案其實沒設，合併當下聯絡表單就會全部送不出去。
 
@@ -56,7 +56,8 @@ CONTACT_ALLOWED_ORIGINS=https://jingchuyuan-1zx.pages.dev,https://jingchuyuan.co
 
 ### B. 測試站（操作者自己的 Cloudflare 帳號，先在這裡驗收完）
 
-1. 在自己的帳號另開一個 Pages 專案，接 `mine` repo（`ivy081499/jingchuyuan-dev`），Build 設定同上。
+1. 在自己的帳號用一個 Pages 專案接 `mine` repo（`ivy081499/jingchuyuan`），Build 設定同上。
+   - 現況（2026-11-28 已建好）：專案 `jingchuyuan`（`https://jingchuyuan.pages.dev`），Production 分支 `worktree-admin-backend-plan`（舊 `main` 保留未動），D1 `jingchuyuan-staging`，已設 Deploy Hook、測試站自建 Turnstile、`CONTENT_API_TOKEN`、`CONTENT_API_URL`、`SITE_NOINDEX=1`；**尚未開通 R2**（媒體庫上傳無法使用）、**未設 `RESEND_API_KEY`**（不寄信）。
 2. 依下方 §1–§6 在**自己的帳號**建 D1、R2、綁定、跑 migrations、建第一位超級管理員（`npx wrangler login` 登入的是自己的帳號）。
 3. 自建 Turnstile widget（主機名稱填測試站的 `*.pages.dev` 網址），自建 Resend API Key；寄件者用 Resend 提供的測試寄件者（例如 `onboarding@resend.dev`）或自己的網域。**不要沿用正式站金鑰**：Turnstile 只認登記過的主機名稱，`jingchuyuan.com` 的寄件網域也驗證在別人帳號，沿用只會讓登入、忘記密碼、表單全部失敗。
 4. 測試站的環境變數照 §4 的「測試站」欄填。**必設 `CONTACT_TO_EMAIL`＝自己的測試信箱**：D1 剛建好時「表單設定」還沒有收件人，表單會退回 `CONTACT_TO_EMAIL`，沒設就寄到程式內建的業主信箱。
