@@ -64,12 +64,16 @@ npx wrangler r2 bucket create jingchuyuan-media
 
 圖片經 `/media/<key>` 由 Pages Function 讀出，bucket 不需要開公開存取。網站原有的 `public/images/` 圖片照舊隨網站部署，不必匯入；`npm run media:import-legacy` 只作用在本機。
 
-### 3. Pages 綁定（Settings → Bindings，Production 與 Preview 都要設）
+### 3. Pages 綁定（Settings → Bindings，Production 與 Preview 分開設）
 
-| 類型 | 變數名稱 | 對象 |
-|---|---|---|
-| D1 database | `DB` | `jingchuyuan` |
-| R2 bucket | `MEDIA` | `jingchuyuan-media` |
+| 環境 | 類型 | 變數名稱 | 對象 |
+|---|---|---|---|
+| Production | D1 database | `DB` | `jingchuyuan` |
+| Production | R2 bucket | `MEDIA` | `jingchuyuan-media` |
+| Preview | D1 database | `DB` | `jingchuyuan-preview`（另建，只放測試資料） |
+| Preview | R2 bucket | `MEDIA` | `jingchuyuan-media-preview`（另建） |
+
+**Preview 不要綁正式的 D1／R2。** 每個分支的預覽部署都公開在 `*.pages.dev`，舊的預覽版本也會一直留著；綁正式資料庫等於讓未審查的分支程式碰到管理員帳號與詢問個資。若一定要在預覽環境用正式資料，先用 Cloudflare Access 把預覽網址保護起來。測試資源建立方式同上（`wrangler d1 create jingchuyuan-preview`、`wrangler r2 bucket create jingchuyuan-media-preview`，並套用 migrations）。
 
 ### 4. 後台需要的環境變數（Settings → Variables and Secrets）
 
@@ -121,6 +125,8 @@ rm first-admin.sql
 ### 8. 上線測試清單（預覽網址或正式網址各跑一次）
 
 - [ ] 登入（含 Turnstile）、登出；錯誤密碼 5 次會鎖 15 分鐘。
+- [ ] **CPU 限制實測**：登入、變更密碼、重設密碼各做一次都成功（沒有出現 1102 錯誤／Worker exceeded CPU）。密碼雜湊用 PBKDF2 100,000 次，Workers 免費方案每次請求 CPU 約 10ms，本機測不出來；若超時請改用 Workers Paid 方案，**不要降低迭代次數**。
+- [ ] 不帶 token 讀 `https://<正式網域>/api/content` 回 401。
 - [ ] 忘記密碼信收得到，連結可用一次。
 - [ ] 帳號管理：新增一位編輯者（邀請信），對方設定密碼後可登入；停用後立即被登出。
 - [ ] 編輯「服務項目」一筆並存草稿，發布後前台更新。
