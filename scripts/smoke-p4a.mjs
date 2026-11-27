@@ -147,6 +147,8 @@ try {
     body: { recipients: [`${TAG}-inbox@example.test`, `${TAG}-inbox2@example.test`], subject: `${TAG} 通知主旨`, successMessage: `${TAG} 已收到`, failureMessage: `${TAG} 送出失敗` },
   });
   check("valid settings saved", r.status === 200 && r.data.settings.recipients.length === 2, JSON.stringify(r.data));
+  const recipientsAudit = one(`SELECT summary FROM audit_log WHERE id > ${auditStart} AND action = 'form_settings_updated' ORDER BY id DESC LIMIT 1`);
+  check("recipient change is audited with the new addresses", Boolean(recipientsAudit?.summary.includes(`→ ${TAG}-inbox@example.test、${TAG}-inbox2@example.test`)), recipientsAudit?.summary);
   r = await call("/api/admin/form-settings/test-email", { method: "POST", cookie: superCookie });
   check("test e-mail logged locally (not sent)", r.status === 200 && r.data.logged === true, JSON.stringify(r.data));
 

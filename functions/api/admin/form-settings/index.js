@@ -44,7 +44,7 @@ export async function onRequestPut(context) {
   const after = await getFormSettings(env);
 
   const changed = [];
-  if (before.recipients.join(",") !== after.recipients.join(",")) changed.push(`通知收件信箱（${after.recipients.length} 個）`);
+  if (before.recipients.join(",") !== after.recipients.join(",")) changed.push(`通知收件信箱（${before.recipients.join("、") || "未設定"} → ${after.recipients.join("、")}）`);
   if (before.subject !== after.subject) changed.push("通知信主旨");
   if (before.successMessage !== after.successMessage) changed.push("送出成功訊息");
   if (before.failureMessage !== after.failureMessage) changed.push("送出失敗訊息");
