@@ -2,7 +2,7 @@
 // M16 發布 — changes since the live version, optional summary, publish, deploy status (polled while deploying).
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { api } from "../api.js";
-import { deployStatusLabel, formatDateTime, notifyDraftsChanged } from "../publish.js";
+import { deployFailed, deployStatusLabel, formatDateTime, notifyDraftsChanged } from "../publish.js";
 
 const props = defineProps({ isSuperAdmin: { type: Boolean, default: false } });
 const emit = defineEmits(["unauthorized"]);
@@ -21,6 +21,7 @@ const notice = ref("");
 
 const latest = computed(() => deploy.value?.latest || null);
 const inProgress = computed(() => Boolean(deploy.value?.inProgress));
+const failed = computed(() => deployFailed(latest.value));
 const changeCount = computed(() => modules.value.reduce((n, mod) => n + mod.changes.length, 0));
 // The very first publish is allowed without changes (it records the current content as version 1).
 const canPublish = computed(() => !publishing.value && !inProgress.value && (modules.value.length > 0 || !latest.value));
@@ -99,8 +100,11 @@ async function redeploy() {
       <div class="deploy-card">
         <template v-if="latest">
           <p>
-            目前線上：第 {{ latest.id }} 版，{{ formatDateTime(latest.publishedAt) }}
+            {{ failed ? "最新發布" : "目前線上" }}：第 {{ latest.id }} 版，{{ formatDateTime(latest.publishedAt) }}
             <template v-if="latest.publishedBy">，{{ latest.publishedBy.name }}</template>
+          </p>
+          <p v-if="failed" class="alert" role="alert">
+            第 {{ latest.id }} 版尚未上線，網站仍是上一次部署成功的內容。請按「重新部署」再試一次；仍失敗請通知超級管理員。
           </p>
           <p>
             部署狀態：<strong :class="['deploy-status', latest.deployStatus]">{{ deployStatusLabel(latest.deployStatus) }}</strong>
@@ -109,7 +113,7 @@ async function redeploy() {
           <p v-if="deploy && !deploy.configured" class="hint">尚未設定部署狀態查詢，部署結果請到 Cloudflare 控制台確認。</p>
         </template>
         <p v-else>還沒有發布過。第一次發布會把目前的內容存成第 1 版。</p>
-        <button v-if="props.isSuperAdmin && latest" type="button" class="btn secondary" :disabled="redeploying || inProgress" @click="redeploy">
+        <button v-if="(props.isSuperAdmin || failed) && latest" type="button" class="btn secondary" :disabled="redeploying || inProgress" @click="redeploy">
           {{ redeploying ? "處理中…" : "重新部署" }}
         </button>
       </div>

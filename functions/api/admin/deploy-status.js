@@ -16,7 +16,7 @@ export async function onRequestGet(context) {
   const configured = deployApiConfigured(env);
 
   if (configured && row?.deploy_status === "in-progress") {
-    const status = await fetchDeployStatus(env, { deployId: row.deploy_id, publishedAt: row.published_at });
+    const status = await fetchDeployStatus(env, { deployId: row.deploy_id, startedAt: row.deploy_started_at ?? row.published_at });
     if (status && status !== "in-progress") {
       await env.DB.prepare("UPDATE content_versions SET deploy_status = ? WHERE id = ? AND deploy_status = 'in-progress'").bind(status, row.id).run();
       row = await latestVersionRow(env);

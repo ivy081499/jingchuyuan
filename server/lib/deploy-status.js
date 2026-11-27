@@ -16,10 +16,10 @@ function mapStage(stage) {
 
 /**
  * Status of the deployment started for a version: by deploy id when the hook returned one,
- * otherwise the oldest deployment created after the version was published.
+ * otherwise the oldest production deployment created after the deploy was started (publish or redeploy).
  * @returns {Promise<"in-progress" | "success" | "failure" | null>} null when it cannot be determined
  */
-export async function fetchDeployStatus(env, { deployId, publishedAt }) {
+export async function fetchDeployStatus(env, { deployId, startedAt }) {
   const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env.CF_ACCOUNT_ID)}/pages/projects/${encodeURIComponent(env.CF_PAGES_PROJECT)}/deployments`;
   try {
     const response = await fetch(url, { headers: { Authorization: `Bearer ${env.CF_API_TOKEN}` }, signal: AbortSignal.timeout(10000) });
@@ -32,7 +32,7 @@ export async function fetchDeployStatus(env, { deployId, publishedAt }) {
     const match = deployId
       ? list.find((d) => d.id === deployId)
       : list
-          .filter((d) => Date.parse(d.created_on) >= publishedAt - 5000)
+          .filter((d) => (!d.environment || d.environment === "production") && Date.parse(d.created_on) >= startedAt - 5000)
           .sort((a, b) => Date.parse(a.created_on) - Date.parse(b.created_on))[0];
     return match ? mapStage(match.latest_stage) : null;
   } catch (error) {

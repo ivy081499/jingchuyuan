@@ -1,17 +1,21 @@
 // Publishing (spec M16): all drafts → one validated whole-site version → Pages Deploy Hook.
 // Deploy status values stored in content_versions.deploy_status:
-//   in-progress   hook called, build not known to be finished
+//   in-progress   hook called, build not known to be finished (Pages API configured; blocks publishing up to 15 minutes)
+//   triggered     hook called, but the Pages API is not configured so the result cannot be known (does not block)
 //   success / failure   reported by the Cloudflare Pages API (see deploy-status.js)
 //   skipped-local DEPLOY_HOOK_URL not set (local development): nothing was called
 //   hook-failed   the Deploy Hook request itself failed
 //   unknown       in-progress for more than 15 minutes without a result
 import { canonicalJson, getPublishedContent, loadDrafts, normalizeContent } from "./content.js";
+import { deployApiConfigured } from "./deploy-status.js";
 import { CONTENT_MODULES } from "../../src/lib/content/modules.js";
 import { siteContentSchema } from "../../src/lib/content/schema.js";
 
 export const VERSIONS_KEPT = 50;
 export const DEPLOY_STALE_MS = 15 * 60 * 1000;
 export const SUMMARY_MAX = 200;
+// Deploys that certainly did not put the version online; anyone who may publish can retry them (redeploy).
+export const DEPLOY_FAILED_STATUSES = ["hook-failed", "failure"];
 
 const moduleLabelFor = (top) => CONTENT_MODULES.find((mod) => mod.contentKeys.includes(top))?.label || "";
 
@@ -56,7 +60,7 @@ export function changedModules(drafts, published) {
 
 export const latestVersionRow = (env) =>
   env.DB.prepare(
-    `SELECT v.id, v.summary, v.published_at, v.published_by, v.deploy_status, v.deploy_id, u.name AS publisher_name, u.email AS publisher_email
+    `SELECT v.id, v.summary, v.published_at, v.published_by, v.deploy_status, v.deploy_id, v.deploy_started_at, u.name AS publisher_name, u.email AS publisher_email
        FROM content_versions v LEFT JOIN admin_users u ON u.id = v.published_by
       ORDER BY v.id DESC LIMIT 1`,
   ).first();
@@ -109,6 +113,8 @@ export async function triggerDeploy(env) {
   }
 }
 
-/** Stores the hook result on a version row. */
+/** Stores the hook result on a version row. Without the Pages API a called hook is only "triggered" (no lock). */
 export const recordDeploy = (env, versionId, { status, deployId }) =>
-  env.DB.prepare("UPDATE content_versions SET deploy_status = ?, deploy_id = ? WHERE id = ?").bind(status, deployId, versionId).run();
+  env.DB.prepare("UPDATE content_versions SET deploy_status = ?, deploy_id = ? WHERE id = ?")
+    .bind(status === "in-progress" && !deployApiConfigured(env) ? "triggered" : status, deployId, versionId)
+    .run();

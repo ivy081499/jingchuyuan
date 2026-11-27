@@ -85,7 +85,7 @@ npx wrangler r2 bucket create jingchuyuan-media
 | `CONTENT_API_TOKEN` | Secret（build 與 Functions 共用） | `<隨機長字串，例如 openssl rand -hex 32>` | **必設**。`/api/content` 只回給帶 `Authorization: Bearer <token>` 的請求（build 會自動帶）；內容快照含隱藏電話、未同意刊登的心得、草稿頁，不可公開。未設定時正式網址一律回 401 |
 | `ADMIN_FROM_EMAIL` | 文字（選填） | `<寄件者>` | 後台信件寄件者；未設時用 `CONTACT_FROM_EMAIL` |
 
-`RESEND_API_KEY`、Turnstile 兩個 key 沿用聯絡表單的設定，後台登入／忘記密碼也會用到。`CF_ACCOUNT_ID`、`CF_PAGES_PROJECT`、`CF_API_TOKEN` 三個要一起設；少任何一個時後台只顯示「已觸發部署」，不查實際狀態。
+`RESEND_API_KEY`、Turnstile 兩個 key 沿用聯絡表單的設定，後台登入／忘記密碼也會用到。`CF_ACCOUNT_ID`、`CF_PAGES_PROJECT`、`CF_API_TOKEN` 三個要一起設；少任何一個時後台只顯示「已通知部署」，不查實際狀態，也不鎖發布按鈕（部署結果要到 Cloudflare 控制台確認）。建議三個都設，後台才看得到部署失敗並提示重試。
 
 ### 5. build 順序注意（第一次部署）
 

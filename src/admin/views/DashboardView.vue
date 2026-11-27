@@ -4,7 +4,7 @@
 import { computed, onMounted, ref } from "vue";
 import { api } from "../api.js";
 import { findModule } from "../modules.js";
-import { deployStatusLabel, formatDateTime } from "../publish.js";
+import { deployFailed, deployStatusLabel, formatDateTime } from "../publish.js";
 
 const props = defineProps({ me: { type: Object, required: true } });
 const emit = defineEmits(["unauthorized"]);
@@ -57,7 +57,11 @@ const quickLinks = computed(() =>
 
       <article v-if="data.publish" class="dash-card">
         <h2>尚未發布的修改</h2>
-        <p v-if="!data.publish.unpublished.length" class="muted">所有修改都已發布，網站是最新的。</p>
+        <p v-if="deployFailed(data.publish.latest)" class="alert" role="alert">
+          第 {{ data.publish.latest.id }} 版部署失敗，網站尚未更新。<a href="#/m/publish">前往發布頁重新部署</a>
+        </p>
+        <p v-if="!data.publish.unpublished.length && !deployFailed(data.publish.latest)" class="muted">所有修改都已發布，網站是最新的。</p>
+        <p v-else-if="!data.publish.unpublished.length" class="muted">所有修改都已發布。</p>
         <template v-else>
           <p>有 {{ data.publish.unpublished.length }} 個模組改過但還沒發布：</p>
           <ul class="dash-list">

@@ -73,6 +73,6 @@ export async function onRequestPost(context) {
       ? "已發布，網站正在重新部署，約需幾分鐘"
       : deploy.status === "skipped-local"
         ? "已發布（本機環境未設定部署，網站不會重新部署）"
-        : "已發布，但通知部署失敗，請稍後由超級管理員按「重新部署」";
+        : "已發布，但通知部署失敗，網站尚未更新；請稍後在本頁按「重新部署」";
   return ok({ version: toVersionInfo(await latestVersionRow(env)), message });
 }

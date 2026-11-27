@@ -217,6 +217,15 @@ try {
   check("stale deploy marked unknown", sql(`SELECT deploy_status FROM content_versions WHERE id = ${pub3.data.version.id}`)[0]?.deploy_status === "unknown");
   const redeploy = await call("/api/admin/redeploy", { method: "POST", cookie: superCookie, body: {} });
   check("super admin redeploy → 200 skipped-local", redeploy.status === 200 && redeploy.data.version?.deployStatus === "skipped-local");
+  // A failed deploy can be retried by anyone who may publish; otherwise redeploy stays super admin only.
+  check("editor redeploy of a deployed version → 403", (await call("/api/admin/redeploy", { method: "POST", cookie: editorCookie, body: {} })).status === 403);
+  const latestId = stale.data.version.id;
+  sql(`UPDATE content_versions SET deploy_status = 'hook-failed' WHERE id = ${latestId}`);
+  const retry = await call("/api/admin/redeploy", { method: "POST", cookie: editorCookie, body: {} });
+  check("editor redeploy of a failed deploy → 200", retry.status === 200 && retry.data.version?.id === latestId, JSON.stringify(retry.data));
+  sql(`UPDATE content_versions SET deploy_status = 'failure' WHERE id = ${latestId}`);
+  check("support redeploy of a failed deploy → 403", (await call("/api/admin/redeploy", { method: "POST", cookie: supportCookie, body: {} })).status === 403);
+  sql(`UPDATE content_versions SET deploy_status = 'skipped-local' WHERE id = ${latestId}`);
 
   console.log("Validation");
   // A menu item pointing at a custom page that does not exist breaks the whole-site rules.

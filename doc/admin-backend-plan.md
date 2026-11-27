@@ -304,7 +304,8 @@
 | 差異檢視 | 發布前列出與線上版不同的欄位（舊值 → 新值） |
 | 預覽 | 後台以前台同一套樣式渲染草稿頁面 |
 | 發布 | 填變更摘要（選填）→ 打包所有草稿成新版本 → 觸發 Deploy Hook |
-| 部署狀態 | 顯示進行中／成功／失敗（透過 Cloudflare API 查詢；需 API Token，待 P0 設定） |
+| 部署狀態 | 顯示進行中／成功／失敗（透過 Cloudflare API 查詢；需 API Token，待 P0 設定）；未設定 API 時只顯示「已通知部署」，不鎖發布按鈕 |
+| 部署失敗 | 最新一版部署失敗時，發布頁與儀表板明示「第 N 版尚未上線」，有發布權限者即可按「重新部署」重試 |
 | 版本列表 | 時間、操作者、摘要、部署結果 |
 | 還原 | 任一版本「還原為草稿」→ 檢視差異 → 再發布 |
 | 保留 | 最近 50 個版本 |
@@ -319,7 +320,7 @@
 
 ### M18 系統維護（僅超級管理員）
 
-- A. 部署狀態與手動「重新部署」按鈕。
+- A. 部署狀態與手動「重新部署」按鈕（超管隨時可用；部署失敗時編輯者也可用，見 M16）。
 - B. 匯出全站內容 JSON（備份）；匯入 JSON 為草稿（匯入前驗證格式＋差異檢視）。
 - C. 資料保存期限設定（詢問、操作紀錄）。
 - D. 系統資訊：目前線上版本、資料庫筆數、媒體庫用量。
@@ -361,7 +362,7 @@
 | GET | `/api/admin/diff` | 草稿與線上差異 | 編輯以上 |
 | POST | `/api/admin/publish` | 發布 | 編輯以上 |
 | GET | `/api/admin/versions`、POST `…/:id/restore` | 版本 | 編輯以上 |
-| GET | `/api/admin/deploy-status`、POST `/api/admin/redeploy` | 部署 | 編輯以上／超管 |
+| GET | `/api/admin/deploy-status`、POST `/api/admin/redeploy` | 部署 | 編輯以上／超管（最新版部署失敗時編輯以上） |
 | GET／POST／PATCH／DELETE | `/api/admin/media…` | 媒體庫 | 依 M03 |
 | GET／PATCH／DELETE | `/api/admin/inquiries…`、POST `…/:id/notes`、GET `…/export.csv` | 詢問 | 依 M03 |
 | GET／PUT | `/api/admin/form-settings`、POST `…/test-email` | 表單設定 | 超管 |
