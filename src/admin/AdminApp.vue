@@ -6,7 +6,7 @@ import ChangePasswordView from "./views/ChangePasswordView.vue";
 import ForgotView from "./views/ForgotView.vue";
 import LoginView from "./views/LoginView.vue";
 import ResetView from "./views/ResetView.vue";
-import { confirmLeave, hasUnsavedChanges } from "./unsaved.js";
+import { clearSessionExpired, confirmLeave, hasUnsavedChanges, markSessionExpired } from "./unsaved.js";
 
 const props = defineProps({ turnstileSiteKey: { type: String, default: "" } });
 
@@ -72,9 +72,15 @@ const view = computed(() => {
   return "app";
 });
 
+// Screen to return to after signing in again when the session expired (unsaved edits are brought back there).
+let returnTo = "";
+
 async function onLoggedIn() {
   await loadMe();
-  navigate("/");
+  clearSessionExpired();
+  const target = returnTo || "/";
+  returnTo = "";
+  navigate(target);
 }
 
 async function onPasswordChanged() {
@@ -90,6 +96,10 @@ async function logout() {
 }
 
 async function onUnauthorized() {
+  if (me.value && !PUBLIC_ROUTES.has(route.value.path)) {
+    returnTo = route.value.path;
+    markSessionExpired();
+  }
   me.value = null;
   navigate("/login");
 }

@@ -13,3 +13,10 @@ export function setUnsavedGuard(fn) {
 export const hasUnsavedChanges = () => Boolean(guard?.());
 
 export const confirmLeave = () => !hasUnsavedChanges() || window.confirm("有尚未儲存的修改，確定要離開嗎？離開後這些修改會遺失。");
+
+// Session expiry (401): the app marks it before showing the login screen, so an editor being closed by it
+// keeps its unsaved edits (see useDraft) instead of losing them. Cleared on the next login.
+let expired = false;
+export const markSessionExpired = () => (expired = true);
+export const clearSessionExpired = () => (expired = false);
+export const sessionExpired = () => expired;

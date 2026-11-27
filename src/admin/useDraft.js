@@ -3,12 +3,32 @@
 // - save() sends the revision; a 409 sets `conflict` instead of overwriting
 // - server validation issues end up in `serverErrors` keyed by path ("site.brandName")
 // - registers the unsaved-changes guard while the screen is mounted
+// - when the session expires (401) unsaved edits are kept in sessionStorage and brought back after signing in
+//   again, as long as nobody saved the module in the meantime
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api } from "./api.js";
 import { notifyDraftsChanged } from "./publish.js";
-import { setUnsavedGuard } from "./unsaved.js";
+import { sessionExpired, setUnsavedGuard } from "./unsaved.js";
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
+
+const stashKey = (key) => `admin:unsaved-draft:${key}`;
+function writeStash(key, value) {
+  try {
+    sessionStorage.setItem(stashKey(key), JSON.stringify(value));
+  } catch {
+    // storage unavailable (private mode, quota): nothing more we can do
+  }
+}
+function takeStash(key) {
+  try {
+    const raw = sessionStorage.getItem(stashKey(key));
+    sessionStorage.removeItem(stashKey(key));
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
 
 /** zod issues → { "a.b.0.c": "message" } (first message per path wins). */
 export function issuesToErrors(issues) {
@@ -62,6 +82,19 @@ export function useDraft(key, { onUnauthorized } = {}) {
     }
     published.value = result.data.published ?? null;
     apply(result.data.draft);
+    restoreStash();
+  }
+
+  // Edits kept when the session expired: bring them back only onto the same revision they were based on.
+  function restoreStash() {
+    const stash = takeStash(key);
+    if (!stash) return;
+    if (stash.revision === revision.value) {
+      data.value = stash.data;
+      error.value = "登入已逾時，已帶回您尚未儲存的修改，請確認後再按「儲存草稿」。";
+    } else {
+      error.value = "登入逾時前尚未儲存的修改沒有帶回：這份內容在這段期間已被其他人儲存，請重新編輯。";
+    }
   }
 
   async function save() {
@@ -98,7 +131,10 @@ export function useDraft(key, { onUnauthorized } = {}) {
     unregister = setUnsavedGuard(() => dirty.value);
     load();
   });
-  onBeforeUnmount(() => unregister?.());
+  onBeforeUnmount(() => {
+    unregister?.();
+    if (sessionExpired() && dirty.value) writeStash(key, { revision: revision.value, data: data.value });
+  });
 
   return { loading, loadError, data, published, revision, updatedAt, updatedBy, saving, error, notice, conflict, serverErrors, dirty, load, save, reload };
 }
