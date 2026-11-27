@@ -4,12 +4,14 @@
 import { audit } from "../../../server/lib/audit.js";
 import { getAuth, requirePermission } from "../../../server/lib/guard.js";
 import { fail, json, ok, readJsonBody } from "../../../server/lib/http.js";
+import { unavailableMediaReferences } from "../../../server/lib/media.js";
 import {
   changedModules,
   DEPLOY_STALE_MS,
   deployInProgress,
   latestVersionRow,
   loadPublishState,
+  moduleLabelFor,
   pruneVersions,
   recordDeploy,
   SUMMARY_MAX,
@@ -41,6 +43,19 @@ export async function onRequestPost(context) {
   const result = validateSite(drafts);
   if (!result.ok) {
     return json({ ok: false, code: "invalid-content", message: "有內容不符合規則，請依提示到對應頁面修正後再發布", issues: result.issues }, 400);
+  }
+  // Images the website could not show (e.g. after restoring an old version whose image was purged from the trash).
+  const unavailable = await unavailableMediaReferences(env, result.content);
+  if (unavailable.length) {
+    const issues = unavailable.slice(0, 50).map((ref) => ({
+      module: moduleLabelFor(ref.path[0]),
+      path: ref.path.join("."),
+      message:
+        ref.reason === "trashed"
+          ? `圖片在媒體庫的回收區，請先還原該圖片或換一張：${ref.location}`
+          : `圖片已從媒體庫永久刪除，請換一張：${ref.location}`,
+    }));
+    return json({ ok: false, code: "missing-media", message: "有圖片已不在媒體庫，網站會出現破圖，請依提示換圖後再發布", issues }, 400);
   }
 
   // The "no deploy in progress" check and the insert are one statement, so two publishes cannot both start a deploy.

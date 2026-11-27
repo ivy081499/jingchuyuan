@@ -4,7 +4,7 @@ import { requirePermission } from "./guard.js";
 import { fail } from "./http.js";
 import { getPublishedContent, loadDrafts } from "./content.js";
 import { CONTENT_MODULES } from "../../src/lib/content/modules.js";
-import { MEDIA_KEY_PATTERN, mediaContentType, mediaUrl } from "../../src/lib/content/media.js";
+import { MEDIA_KEY_PATTERN, mediaContentType, mediaKeyFromUrl, mediaUrl } from "../../src/lib/content/media.js";
 import { parseJpeg } from "./jpeg.js";
 import { parseWebp } from "./webp.js";
 
@@ -145,6 +145,32 @@ export function findReferences(sources, key) {
     }
   }
   return found;
+}
+
+/**
+ * "/media/<key>" images in a whole-site content object that the website could not show: no longer in the
+ * library (purged after 30 days in the trash) or currently in the trash. Used before publishing, e.g. after
+ * restoring an old version or importing a backup.
+ * @returns {Promise<{ path: (string | number)[], location: string, reason: "missing" | "trashed" }[]>}
+ */
+export async function unavailableMediaReferences(env, content) {
+  const refs = collectPaths(content, (value) => mediaKeyFromUrl(value) !== null, [], []).map((path) => ({
+    path,
+    key: mediaKeyFromUrl(path.reduce((value, part) => value?.[part], content)),
+  }));
+  if (!refs.length) return [];
+  const keys = [...new Set(refs.map((ref) => ref.key))];
+  const state = new Map();
+  for (let i = 0; i < keys.length; i += 50) {
+    const chunk = keys.slice(i, i + 50);
+    const { results } = await env.DB.prepare(`SELECT r2_key, trashed_at FROM media WHERE r2_key IN (${chunk.map(() => "?").join(",")})`)
+      .bind(...chunk)
+      .all();
+    for (const row of results) state.set(row.r2_key, row.trashed_at == null ? "ok" : "trashed");
+  }
+  return refs
+    .filter((ref) => state.get(ref.key) !== "ok")
+    .map((ref) => ({ path: ref.path, location: describePath(content, ref.path), reason: state.has(ref.key) ? "trashed" : "missing" }));
 }
 
 // ---------- purge ----------

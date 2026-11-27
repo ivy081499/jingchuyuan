@@ -233,6 +233,15 @@ try {
   const invalid = await publish(editorCookie);
   check("invalid drafts → 400 with issues, nothing published", invalid.status === 400 && invalid.data?.code === "invalid-content" && invalid.data.issues?.length > 0, JSON.stringify(invalid.data).slice(0, 300));
   sql(`UPDATE content_drafts SET data = ${q(JSON.stringify(originalDrafts.get("nav")))} WHERE module_key = 'nav'`);
+  // An image that is no longer in the media library (e.g. restored from an old version after it was purged).
+  sql(`UPDATE content_drafts SET data = json_set(data, '$.site.defaultSeo.image', '/media/zz-smoke-p3b-missing.webp') WHERE module_key = 'site'`);
+  const missing = await publish(editorCookie);
+  check(
+    "image missing from the media library → 400 with its location, nothing published",
+    missing.status === 400 && missing.data?.code === "missing-media" && missing.data.issues?.[0]?.module === "全站設定" && /永久刪除/.test(missing.data.issues[0].message),
+    JSON.stringify(missing.data).slice(0, 300),
+  );
+  sql(`UPDATE content_drafts SET data = ${q(JSON.stringify(originalDrafts.get("site")))} WHERE module_key = 'site'`);
 
   console.log("Keep newest 50");
   sql(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 54)

@@ -17,7 +17,7 @@ export const SUMMARY_MAX = 200;
 // Deploys that certainly did not put the version online; anyone who may publish can retry them (redeploy).
 export const DEPLOY_FAILED_STATUSES = ["hook-failed", "failure"];
 
-const moduleLabelFor = (top) => CONTENT_MODULES.find((mod) => mod.contentKeys.includes(top))?.label || "";
+export const moduleLabelFor = (top) => CONTENT_MODULES.find((mod) => mod.contentKeys.includes(top))?.label || "";
 
 /** Whole-site content object from the draft modules (not yet validated). */
 export function assembleDrafts(drafts) {
