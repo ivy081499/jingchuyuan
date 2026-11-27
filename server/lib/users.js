@@ -63,7 +63,7 @@ export async function sendPasswordLink(env, request, user, { invite }) {
     ? ["靜初苑網站後台已為您建立帳號（登入 Email：" + user.email + "）。", "請在 24 小時內點以下連結設定密碼（只能使用一次）："]
     : ["管理員為您的後台帳號寄出了重設密碼連結。", "請在 30 分鐘內點以下連結重設密碼（只能使用一次）："];
   const footer = invite ? "連結過期請聯絡網站管理員重新寄送。" : "如果您沒有需要重設，請忽略這封信。";
-  return sendMail(env, {
+  return sendMail(env, request, {
     to: user.email,
     subject: invite ? "靜初苑後台：帳號邀請" : "靜初苑後台：重設密碼",
     text: [greeting, "", ...lines, link, "", footer].join("\n"),

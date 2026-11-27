@@ -16,7 +16,7 @@ export async function onRequestPost(context) {
   if (!settings.recipients.length) return fail(400, "no-recipients", "請先儲存通知收件信箱，再寄測試信");
 
   const text = ["這是靜初苑網站後台寄出的測試信。", "收到這封信，代表聯絡表單的通知會寄到這個信箱。", "", `寄送人：${user.name || user.email}`].join("\n");
-  const result = await sendMail(env, { to: settings.recipients, subject: `【測試】${settings.subject}`, text });
+  const result = await sendMail(env, request, { to: settings.recipients, subject: `【測試】${settings.subject}`, text });
   await audit(env, request, {
     actorId: user.id,
     action: "form_settings_test_email",

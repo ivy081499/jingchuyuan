@@ -61,7 +61,7 @@ async function sendResetLink(env, request, email, now) {
 
   const base = String(env.ADMIN_BASE_URL || new URL(request.url).origin).replace(/\/+$/, "");
   const link = `${base}/admin/#/reset?token=${encodeURIComponent(token)}`;
-  await sendMail(env, {
+  await sendMail(env, request, {
     to: user.email,
     subject: "靜初苑後台：重設密碼",
     text: `您好，\n\n請在 30 分鐘內點以下連結重設後台密碼（只能使用一次）：\n${link}\n\n如果不是您本人申請，請忽略這封信。`,
