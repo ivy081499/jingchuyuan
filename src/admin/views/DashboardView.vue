@@ -26,6 +26,11 @@ onMounted(load);
 
 // Draft module key → admin screen key ("custom_pages" → "custom-pages", form text lives in 表單設定).
 const screenFor = (key) => (key === "contact_form" ? "form-settings" : key.replaceAll("_", "-"));
+// Only link to screens the role can open (表單文字 is edited by super admins only).
+const canOpen = (key) => {
+  const screen = findModule(screenFor(key));
+  return Boolean(screen && props.me.permissions.includes(screen.permission));
+};
 
 const quickLinks = computed(() =>
   ["services", "faqs", "inquiries", "publish"]
@@ -66,7 +71,8 @@ const quickLinks = computed(() =>
           <p>有 {{ data.publish.unpublished.length }} 個模組改過但還沒發布：</p>
           <ul class="dash-list">
             <li v-for="mod in data.publish.unpublished" :key="mod.key">
-              <a :href="`#/m/${screenFor(mod.key)}`">{{ mod.label }}</a>
+              <a v-if="canOpen(mod.key)" :href="`#/m/${screenFor(mod.key)}`">{{ mod.label }}</a>
+              <span v-else>{{ mod.label }}<span class="muted">（由超級管理員修改）</span></span>
             </li>
           </ul>
           <a class="btn" href="#/m/publish">前往發布</a>
