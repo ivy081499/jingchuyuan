@@ -87,7 +87,7 @@ function onImagePicked(service, item) {
           <CountedField v-model="item.description" label="介紹" :max="200" required multiline :rows="4" :error="err(index, 'description')" />
           <ImageSrcField
             :model-value="imageSrc(item)"
-            label="圖片（選填）"
+            label="圖片（選填；預留，目前網站不顯示）"
             clearable
             :error="err(index, 'image.src') || err(index, 'image')"
             @update:model-value="setImageSrc(item, $event)"
