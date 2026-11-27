@@ -565,30 +565,34 @@
           <tbody>
             <tr>
               <th>改服務項目或價格</th>
-              <td>看 <code>src/pages/service.astro</code>，服務資料集中在檔案上方的 <code>services</code> 陣列。</td>
+              <td>登入後台 <code>/admin/</code> →「服務項目」，存草稿後到「發布」。不用改程式。</td>
             </tr>
             <tr>
               <th>改 LINE / Instagram / Email</th>
-              <td>看 <code>src/pages/contact.astro</code>。如果 Email 要同步影響表單收件，也要檢查 Cloudflare 的 <code>CONTACT_TO_EMAIL</code>。</td>
+              <td>後台「全站設定」，存草稿後發布。表單通知信寄到哪個信箱，改在後台「表單設定」的收件信箱（即時生效，僅超級管理員）。</td>
             </tr>
             <tr>
               <th>改導覽列或頁尾</th>
-              <td>看 <code>src/layouts/BaseLayout.astro</code> 的 <code>navItems</code> 和 <code>footerItems</code>。</td>
+              <td>後台「選單」（主選單與頁尾選單），存草稿後發布。</td>
             </tr>
             <tr>
               <th>改圖片</th>
-              <td>看 <code>public/images</code>。頁面裡會用 <code>/images/...</code> 這種路徑引用圖片。</td>
+              <td>後台「媒體庫」上傳，再到各內容畫面的圖片欄位選圖，存草稿後發布。原有 <code>public/images</code> 的圖片仍可沿用。</td>
             </tr>
             <tr>
               <th>改表單規則</th>
-              <td>前端看 <code>src/pages/contact.astro</code>，後端看 <code>functions/api/contact.js</code>。兩邊的欄位名稱和長度限制最好保持一致。</td>
+              <td>後台「表單設定」（僅超級管理員）：欄位文字、必填、字數上限隨發布生效；收件信箱、主旨、成功／失敗訊息即時生效。前後端上限自動一致。</td>
+            </tr>
+            <tr>
+              <th>發布出錯想退回</th>
+              <td>後台「版本紀錄」把舊版本還原為草稿再發布；只想放棄某一項的修改，在該項畫面按「放棄草稿」。</td>
             </tr>
           </tbody>
         </table>
       </section>
 
       <p class="footer-note">
-        文件位置：<code>doc/project-guide.html</code>。最後整理日期：2026-06-28。
+        文件位置：<code>doc/project-guide.html</code>。最後整理日期：2026-11-28（「日後改內容時看哪裡」已改為後台操作）。
       </p>
     </div>
   </body>
