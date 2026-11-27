@@ -5,6 +5,7 @@
 // `Authorization: Bearer <CONTENT_API_TOKEN>`; without that secret only localhost may read it.
 // Never cached by shared caches; always revalidated so a build right after publishing never gets stale content.
 import { getPublishedContent } from "../../server/lib/content.js";
+import { runDailyMaintenanceIfDue } from "../../server/lib/maintenance.js";
 import { fail, isLocalRequest, json } from "../../server/lib/http.js";
 import { sha256Hex, timingSafeEqual } from "../../server/lib/password.js";
 
@@ -19,9 +20,11 @@ async function authorized(env, request) {
   return timingSafeEqual(encode(await sha256Hex(match[1])), encode(await sha256Hex(secret)));
 }
 
-export async function onRequestGet({ env, request }) {
+export async function onRequestGet({ env, request, waitUntil }) {
   if (!env.DB) return fail(500, "not-configured", "系統尚未設定完成");
   if (!(await authorized(env, request))) return fail(401, "unauthorized", "需要授權才能讀取網站內容");
+  // No cron on Pages: every build (publish) also starts the daily retention cleanup when it is due.
+  if (typeof waitUntil === "function") waitUntil(runDailyMaintenanceIfDue(env));
   try {
     const { content, version } = await getPublishedContent(env);
     const body = JSON.stringify({ ok: true, version, data: content });

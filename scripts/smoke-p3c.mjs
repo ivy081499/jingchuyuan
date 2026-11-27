@@ -224,6 +224,13 @@ INSERT INTO media (r2_key, filename, alt, bytes, created_at, trashed_at) VALUES
   const runEntry = one(`SELECT actor_id, summary FROM audit_log WHERE action = 'maintenance_run' AND id > ${beforeDue}`);
   check("run audit entry has counts", runEntry && runEntry.actor_id === null && /操作紀錄 \d+ 筆/.test(runEntry.summary), runEntry?.summary);
 
+  // No admin traffic: a build read of /api/content also starts the due run (Pages has no cron).
+  setLastRun(now - 25 * 3600 * 1000);
+  const beforePublic = Number(one("SELECT COALESCE(MAX(id), 0) AS n FROM audit_log").n);
+  await fetch(`${BASE}/api/content`);
+  for (let i = 0; i < 20 && runsSince(beforePublic) === 0; i++) await wait(500);
+  check("public /api/content read starts the due daily run", runsSince(beforePublic) === 1, `${runsSince(beforePublic)} runs`);
+
   // Manual run by super admin.
   const manual = await call("/api/admin/system/maintenance", { method: "POST", cookie: superCookie, body: {} });
   check("manual maintenance → 200 with counts", manual.status === 200 && typeof manual.data.counts?.auditLog === "number");

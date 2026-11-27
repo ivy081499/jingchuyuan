@@ -9,6 +9,7 @@
 // needed) and the X-Local-Fault header ("db", "mail", "no-rate-limit", comma separated) simulates failures /
 // skips the in-memory rate limit for the smoke test. Production hosts never match, so none of this applies there.
 import { DEFAULT_FAILURE_MESSAGE, DEFAULT_SUBJECT, DEFAULT_SUCCESS_MESSAGE, getFormRules, getFormSettings } from "../../server/lib/form-settings.js";
+import { runDailyMaintenanceIfDue } from "../../server/lib/maintenance.js";
 
 const CONTACT_TO_EMAIL = "jingchuyuan1413@gmail.com";
 const CONTACT_FROM_EMAIL = "Jingchuyuan <noreply@jingchuyuan.com>";
@@ -232,7 +233,7 @@ const renderMessageHtml = (fields) => {
     </div>`;
 };
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, waitUntil }) {
   const responseHeaders = getCorsHeaders(request, env);
 
   if (!hasAllowedOrigin(request, env)) {
@@ -242,6 +243,9 @@ export async function onRequestPost({ request, env }) {
     });
     return errorResponse("blocked-origin", undefined, responseHeaders);
   }
+
+  // No cron on Pages: a submission also starts the daily retention cleanup when it is due (once per 24h).
+  if (env.DB && typeof waitUntil === "function") waitUntil(runDailyMaintenanceIfDue(env));
 
   if (!localFaults(request, env).has("no-rate-limit") && isRateLimited(request)) {
     logContactError("rate-limited", {

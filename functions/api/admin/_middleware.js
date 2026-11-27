@@ -4,7 +4,8 @@
 // - requires login except on the public auth endpoints
 // - users flagged must_change_password may only reach me / change-password / logout
 // - no CORS headers are ever added; responses are no-store
-// - signed-in requests start the daily maintenance in the background when it is due (no cron on Pages)
+// - signed-in requests start the daily maintenance in the background when it is due (no cron on Pages;
+//   contact form submissions and build reads of /api/content start it too)
 import { fail } from "../../../server/lib/http.js";
 import { runDailyMaintenanceIfDue } from "../../../server/lib/maintenance.js";
 import { loadSession } from "../../../server/lib/session.js";
