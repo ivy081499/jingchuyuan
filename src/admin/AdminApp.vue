@@ -6,7 +6,8 @@ import ChangePasswordView from "./views/ChangePasswordView.vue";
 import ForgotView from "./views/ForgotView.vue";
 import LoginView from "./views/LoginView.vue";
 import ResetView from "./views/ResetView.vue";
-import { clearSessionExpired, confirmLeave, hasUnsavedChanges, markSessionExpired } from "./unsaved.js";
+import { clearSessionExpired, confirmLeave, hasUnsavedChanges, markSessionExpired, setCurrentUserId } from "./unsaved.js";
+import { clearDraftStashes } from "./useDraft.js";
 
 const props = defineProps({ turnstileSiteKey: { type: String, default: "" } });
 
@@ -30,6 +31,8 @@ const navigate = (path) => {
 async function loadMe() {
   const result = await api("/me");
   me.value = result.ok ? { user: result.data.user, permissions: result.data.permissions } : null;
+  // Not cleared on failure: a 401 here still belongs to the admin whose edits are being kept.
+  if (me.value) setCurrentUserId(me.value.user.id);
 }
 
 let currentHash = window.location.hash;
@@ -91,6 +94,7 @@ async function onPasswordChanged() {
 async function logout() {
   if (!confirmLeave()) return;
   await api("/auth/logout", { method: "POST" });
+  clearDraftStashes();
   me.value = null;
   navigate("/login");
 }

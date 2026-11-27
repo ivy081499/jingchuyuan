@@ -4,11 +4,11 @@
 // - server validation issues end up in `serverErrors` keyed by path ("site.brandName")
 // - registers the unsaved-changes guard while the screen is mounted
 // - when the session expires (401) unsaved edits are kept in sessionStorage and brought back after signing in
-//   again, as long as nobody saved the module in the meantime
+//   again by the same admin, as long as nobody saved the module in the meantime
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api } from "./api.js";
 import { notifyDraftsChanged } from "./publish.js";
-import { sessionExpired, setUnsavedGuard } from "./unsaved.js";
+import { getCurrentUserId, sessionExpired, setUnsavedGuard } from "./unsaved.js";
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
@@ -20,7 +20,16 @@ const canonical = (value) =>
       ? `{${Object.keys(value).filter((k) => value[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(",")}}`
       : JSON.stringify(value ?? null);
 
-const stashKey = (key) => `admin:unsaved-draft:${key}`;
+const STASH_PREFIX = "admin:unsaved-draft:";
+const stashKey = (key) => `${STASH_PREFIX}${key}`;
+/** Drops every kept edit (on logout). */
+export function clearDraftStashes() {
+  try {
+    for (const name of Object.keys(sessionStorage)) if (name.startsWith(STASH_PREFIX)) sessionStorage.removeItem(name);
+  } catch {
+    // storage unavailable: nothing was kept
+  }
+}
 function writeStash(key, value) {
   try {
     sessionStorage.setItem(stashKey(key), JSON.stringify(value));
@@ -98,7 +107,8 @@ export function useDraft(key, { onUnauthorized } = {}) {
   // Edits kept when the session expired: bring them back only onto the same revision they were based on.
   function restoreStash() {
     const stash = takeStash(key);
-    if (!stash) return;
+    // Kept by another admin on this tab: discard without a word, it is not this person's work.
+    if (!stash || stash.userId == null || stash.userId !== getCurrentUserId()) return;
     if (stash.revision === revision.value) {
       data.value = stash.data;
       error.value = "登入已逾時，已帶回您尚未儲存的修改，請確認後再按「儲存草稿」。";
@@ -154,7 +164,7 @@ export function useDraft(key, { onUnauthorized } = {}) {
   });
   onBeforeUnmount(() => {
     unregister?.();
-    if (sessionExpired() && dirty.value) writeStash(key, { revision: revision.value, data: data.value });
+    if (sessionExpired() && dirty.value) writeStash(key, { userId: getCurrentUserId(), revision: revision.value, data: data.value });
   });
 
   return { loading, loadError, data, published, canDiscard, discard, revision, updatedAt, updatedBy, saving, error, notice, conflict, serverErrors, dirty, load, save, reload };

@@ -20,3 +20,9 @@ let expired = false;
 export const markSessionExpired = () => (expired = true);
 export const clearSessionExpired = () => (expired = false);
 export const sessionExpired = () => expired;
+
+// The signed-in admin (set by the app from /me). Unsaved edits kept on session expiry carry this id and are only
+// brought back to the same person, so another admin signing in on the same tab never gets them.
+let currentUserId = null;
+export const setCurrentUserId = (id) => (currentUserId = id ?? null);
+export const getCurrentUserId = () => currentUserId;
