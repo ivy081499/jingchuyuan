@@ -34,20 +34,10 @@ const BLOCK_TYPES = {
 // Site settings (preview) and redirects (slug clash hints) come from other drafts; the API re-checks everything.
 const site = ref(null);
 const redirectSources = ref([]);
-// Custom pages as published on the website (/api/content), to tell whether a renamed page is live.
-const livePages = ref([]);
-async function loadLivePages() {
-  try {
-    const response = await fetch("/api/content", { headers: { Accept: "application/json" } });
-    const body = await response.json();
-    livePages.value = (body?.data?.customPages || []).filter((p) => p.status === "published");
-  } catch {
-    livePages.value = [];
-  }
-}
+// Custom pages as published on the website (latest published version), to tell whether a renamed page is live.
+const livePages = computed(() => (draft.published.value?.customPages || []).filter((p) => p.status === "published"));
 const livePage = (page) => livePages.value.find((p) => p.id === page.id);
 async function loadContext() {
-  loadLivePages();
   const [siteResult, seoResult] = await Promise.all([api("/drafts/site"), api("/drafts/seo")]);
   if (siteResult.status === 401 || seoResult.status === 401) return emit("unauthorized");
   if (siteResult.ok) site.value = siteResult.data.draft.data.site;

@@ -367,7 +367,7 @@
 | GET／PUT | `/api/admin/form-settings`、POST `…/test-email` | 表單設定 | 超管 |
 | GET | `/api/admin/audit` | 操作紀錄 | 超管 |
 | GET／PUT | `/api/admin/system…`、GET `…/export`、POST `…/import` | 系統 | 超管 |
-| GET | `/api/content` | 已發布整站內容（build 用） | 公開 |
+| GET | `/api/content` | 已發布整站內容（build 用；快照含隱藏電話、未同意心得、草稿／封存頁，不可公開） | build 專用 token（`CONTENT_API_TOKEN`）；未設定時僅本機 |
 | GET | `/api/form-config` | 表單公開設定 | 公開 |
 | GET | `/media/:key` | 圖片 | 公開 |
 | POST | `/api/contact` | 表單（沿用現有防護＋寫入） | 公開 |
@@ -408,7 +408,7 @@
 
 ## 8. 前台改造
 
-- A. build 時抓 `/api/content`（開發時可讀本機 JSON）→ schema 驗證 → 提供給頁面；失敗即中止 build。
+- A. build 時帶 `CONTENT_API_TOKEN` 抓 `/api/content`（開發時可讀本機 JSON）→ schema 驗證 → 提供給頁面；失敗即中止 build。
 - B. 各頁改讀內容資料，**版面與樣式不動**。
 - C. 新增自訂頁面動態路由、404 頁。
 - D. sitemap、robots、`_redirects` 改 build 時產生。
@@ -423,7 +423,7 @@
 | 類別 | 要求 |
 |---|---|
 | 安全 | 密碼雜湊、session token 只存雜湊、權限在 API 檢查、所有輸出跳脫、上傳驗檔頭、管理 API 不設 CORS |
-| 效能 | 前台維持靜態；`/api/content`、`/media/*` 加快取標頭 |
+| 效能 | 前台維持靜態；`/api/content`（不給共用快取）、`/media/*` 加快取標頭 |
 | 可用性 | 後台或資料庫故障不影響前台與表單寄信 |
 | 備份 | 每次發布即一份完整快照；M18 可手動匯出 |
 | 瀏覽器 | 最新版 Chrome、Safari（含 iOS）、Edge |

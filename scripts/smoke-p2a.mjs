@@ -4,6 +4,7 @@
 // changes is saved back to the original value at the end.
 // Usage: npm run smoke:p2a        (SMOKE_BASE_URL defaults to http://127.0.0.1:3100)
 import { execFileSync } from "node:child_process";
+import http from "node:http";
 import { hashPassword } from "../server/lib/password.js";
 import { CONTENT_MODULES } from "../src/lib/content/modules.js";
 import { siteContentSchema } from "../src/lib/content/schema.js";
@@ -52,6 +53,19 @@ async function call(path, { method = "GET", body, cookie, headers: extra = {} } 
     data = await res.json();
   } catch {}
   return { status: res.status, data, headers: res.headers, cookie: (res.headers.get("set-cookie") || "").split(";")[0] };
+}
+
+// GET with a different Host header (node:http; fetch() does not allow overriding Host).
+function rawGet(path, hostHeader) {
+  return new Promise((resolve, reject) => {
+    const url = new URL(path, BASE);
+    http
+      .get({ hostname: url.hostname, port: url.port, path: url.pathname, headers: { Host: hostHeader } }, (res) => {
+        res.resume();
+        res.on("end", () => resolve({ status: res.statusCode }));
+      })
+      .on("error", reject);
+  });
 }
 
 async function loginAs(email) {
@@ -108,6 +122,7 @@ check("drafts initialized once per module (idempotent)", draftRows === CONTENT_M
 
 r = await call("/api/admin/drafts/site", { cookie: editorCookie });
 check("GET /drafts/site → 200 with data", r.status === 200 && typeof r.data?.draft?.data?.site?.brandName === "string");
+check("GET /drafts/site also returns the published module", typeof r.data?.published?.site?.brandName === "string");
 const original = r.data.draft;
 r = await call("/api/admin/drafts/nope", { cookie: editorCookie });
 check("GET unknown module → 404", r.status === 404);
@@ -183,9 +198,12 @@ check("GET /api/content → 200", r.status === 200 && r.data?.ok === true);
 check("/api/content passes the shared schema", siteContentSchema.safeParse(r.data?.data).success);
 const cacheControl = r.headers.get("cache-control") || "";
 const etag = r.headers.get("etag");
-check("/api/content has public cache headers + ETag", /public/.test(cacheControl) && Boolean(etag), cacheControl);
+check("/api/content not shared-cacheable, has ETag", /private/.test(cacheControl) && !/public/.test(cacheControl) && Boolean(etag), cacheControl);
 r = await call("/api/content", { headers: { "If-None-Match": etag } });
 check("If-None-Match → 304", r.status === 304);
+// Without CONTENT_API_TOKEN only localhost may read the snapshot (it holds hidden / unconsented items).
+r = await rawGet("/api/content", "jingchuyuan.example.test");
+check("/api/content from a non-local host without token → 401", r.status === 401, String(r.status));
 
 // ---------- cleanup ----------
 sql(`DELETE FROM admin_sessions WHERE user_id IN (SELECT id FROM admin_users WHERE email IN (${q(EDITOR)}, ${q(SUPPORT)}));

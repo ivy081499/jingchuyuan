@@ -1,4 +1,4 @@
-// GET /api/admin/drafts/:key — one draft module.
+// GET /api/admin/drafts/:key — one draft module, plus the same module as currently published (`published`).
 // PUT /api/admin/drafts/:key — save it. Body: { revision, data }. The save only
 // succeeds when `revision` matches the stored one (optimistic concurrency, spec M16).
 import { audit } from "../../../../server/lib/audit.js";
@@ -6,7 +6,7 @@ import { canonicalJson, getPublishedContent, loadDrafts, normalizeContent, toDra
 import { getAuth, requirePermission } from "../../../../server/lib/guard.js";
 import { fail, json, ok, readJsonBody } from "../../../../server/lib/http.js";
 import { redirectsAfterSlugChanges } from "../../../../src/lib/content/custom-pages.js";
-import { findContentModule } from "../../../../src/lib/content/modules.js";
+import { findContentModule, moduleSlice } from "../../../../src/lib/content/modules.js";
 
 const MAX_DRAFT_BYTES = 512 * 1024;
 
@@ -34,7 +34,8 @@ export async function onRequestGet(context) {
   const { denied, mod } = resolveModule(context);
   if (denied) return denied;
   const drafts = await loadDrafts(context.env);
-  return ok({ draft: { ...drafts.get(mod.key), label: mod.label } });
+  const published = moduleSlice(mod, normalizeContent((await getPublishedContent(context.env)).content));
+  return ok({ draft: { ...drafts.get(mod.key), label: mod.label }, published });
 }
 
 export async function onRequestPut(context) {

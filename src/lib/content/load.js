@@ -1,5 +1,5 @@
 // Build-time content loader.
-// - CONTENT_API_URL set  -> fetch published content from that URL.
+// - CONTENT_API_URL set  -> fetch published content from that URL (with CONTENT_API_TOKEN as Bearer token).
 // - CONTENT_FILE set     -> read that local JSON file (local checks only, e.g. smoke:p2d).
 // - otherwise            -> read content/seed.json.
 // Any fetch / parse / validation failure throws, which fails `astro build`
@@ -16,7 +16,8 @@ async function readRaw() {
   if (url) {
     let response;
     try {
-      response = await fetch(url, { headers: { Accept: "application/json" } });
+      const token = process.env.CONTENT_API_TOKEN;
+      response = await fetch(url, { headers: { Accept: "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
     } catch (error) {
       throw new Error(`無法取得網站內容（${url}）：${error instanceof Error ? error.message : error}`);
     }

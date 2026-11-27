@@ -33,6 +33,7 @@ export function useDraft(key, { onUnauthorized } = {}) {
   const conflict = ref(false);
   const serverErrors = ref({});
   const savedJson = ref("");
+  const published = ref(null); // the module as currently on the website (latest published version)
 
   // Server-side issues describe the data as it was sent; drop them once it is edited.
   watch(data, () => (serverErrors.value = {}), { deep: true });
@@ -59,6 +60,7 @@ export function useDraft(key, { onUnauthorized } = {}) {
       loadError.value = result.data.message;
       return;
     }
+    published.value = result.data.published ?? null;
     apply(result.data.draft);
   }
 
@@ -98,5 +100,5 @@ export function useDraft(key, { onUnauthorized } = {}) {
   });
   onBeforeUnmount(() => unregister?.());
 
-  return { loading, loadError, data, revision, updatedAt, updatedBy, saving, error, notice, conflict, serverErrors, dirty, load, save, reload };
+  return { loading, loadError, data, published, revision, updatedAt, updatedBy, saving, error, notice, conflict, serverErrors, dirty, load, save, reload };
 }

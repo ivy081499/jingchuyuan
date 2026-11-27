@@ -82,6 +82,7 @@ npx wrangler r2 bucket create jingchuyuan-media
 | `ADMIN_BASE_URL` | 文字 | `https://<正式網域>` | 重設密碼／邀請信裡的連結網址 |
 | `ADMIN_ALLOWED_ORIGINS` | 文字 | `https://<正式網域>,https://<專案>.pages.dev` | 後台寫入 API 允許的來源（逗號分隔；同網址本身一律允許） |
 | `CONTENT_API_URL` | 文字（build 用） | `https://<正式網域>/api/content` | build 時讀已發布內容；**第一次部署先不要設**，見下方 |
+| `CONTENT_API_TOKEN` | Secret（build 與 Functions 共用） | `<隨機長字串，例如 openssl rand -hex 32>` | **必設**。`/api/content` 只回給帶 `Authorization: Bearer <token>` 的請求（build 會自動帶）；內容快照含隱藏電話、未同意刊登的心得、草稿頁，不可公開。未設定時正式網址一律回 401 |
 | `ADMIN_FROM_EMAIL` | 文字（選填） | `<寄件者>` | 後台信件寄件者；未設時用 `CONTACT_FROM_EMAIL` |
 
 `RESEND_API_KEY`、Turnstile 兩個 key 沿用聯絡表單的設定，後台登入／忘記密碼也會用到。`CF_ACCOUNT_ID`、`CF_PAGES_PROJECT`、`CF_API_TOKEN` 三個要一起設；少任何一個時後台只顯示「已觸發部署」，不查實際狀態。
@@ -96,7 +97,7 @@ build 時 `src/lib/content/load.js` 依序決定內容來源：
 它**不會**在 API 失敗時自動改用 seed。第一次部署時 `/api/content` 還不存在，所以：
 
 1. 先**不設** `CONTENT_API_URL` 部署一次 → 網站用 seed 內容建出，`/api/content` 與後台同時上線。
-2. 確認 `https://<正式網域>/api/content` 回 200（還沒發布過時會回 seed 內容，`version` 為 `null`）。
+2. 確認 `curl -H "Authorization: Bearer <CONTENT_API_TOKEN>" https://<正式網域>/api/content` 回 200（還沒發布過時會回 seed 內容，`version` 為 `null`）；不帶 token 應回 401。
 3. 再設定 `CONTENT_API_URL`，之後每次 build 都讀已發布內容。
 
 ### 6. 建立第一位超級管理員（正式 D1）

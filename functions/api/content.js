@@ -1,15 +1,27 @@
 // GET /api/content — published site content (spec §6, used by `astro build` via
 // CONTENT_API_URL). Latest content_versions row, or the seed content when nothing
-// has been published yet. Public; always revalidated so a build right after
-// publishing never gets stale content.
+// has been published yet. The snapshot also holds hidden items (unconsented
+// testimonials, hidden phone, draft / archived pages), so it needs
+// `Authorization: Bearer <CONTENT_API_TOKEN>`; without that secret only localhost may read it.
+// Never cached by shared caches; always revalidated so a build right after publishing never gets stale content.
 import { getPublishedContent } from "../../server/lib/content.js";
-import { fail, json } from "../../server/lib/http.js";
-import { sha256Hex } from "../../server/lib/password.js";
+import { fail, isLocalRequest, json } from "../../server/lib/http.js";
+import { sha256Hex, timingSafeEqual } from "../../server/lib/password.js";
 
-const CACHE_CONTROL = "public, max-age=0, must-revalidate";
+const CACHE_CONTROL = "private, max-age=0, must-revalidate";
+
+async function authorized(env, request) {
+  const secret = String(env.CONTENT_API_TOKEN || "");
+  if (!secret) return isLocalRequest(request);
+  const match = /^Bearer (.+)$/.exec(request.headers.get("Authorization") || "");
+  if (!match) return false;
+  const encode = (value) => new TextEncoder().encode(value);
+  return timingSafeEqual(encode(await sha256Hex(match[1])), encode(await sha256Hex(secret)));
+}
 
 export async function onRequestGet({ env, request }) {
   if (!env.DB) return fail(500, "not-configured", "系統尚未設定完成");
+  if (!(await authorized(env, request))) return fail(401, "unauthorized", "需要授權才能讀取網站內容");
   try {
     const { content, version } = await getPublishedContent(env);
     const body = JSON.stringify({ ok: true, version, data: content });
