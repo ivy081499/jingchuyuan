@@ -139,7 +139,7 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
         @unauthorized="emit('unauthorized')"
       />
       <PublishView v-else-if="current.key === 'publish'" :is-super-admin="props.me.user.role === 'super_admin'" @unauthorized="emit('unauthorized')" />
-      <VersionsView v-else-if="current.key === 'versions'" @unauthorized="emit('unauthorized')" />
+      <VersionsView v-else-if="current.key === 'versions'" :can-edit-form-text="props.me.permissions.includes('form_settings.manage')" @unauthorized="emit('unauthorized')" />
       <AuditView v-else-if="current.key === 'audit'" @unauthorized="emit('unauthorized')" />
       <UsersView v-else-if="current.key === 'users'" @unauthorized="emit('unauthorized')" />
       <SystemView v-else-if="current.key === 'system'" @unauthorized="emit('unauthorized')" />

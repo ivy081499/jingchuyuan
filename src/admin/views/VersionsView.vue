@@ -4,6 +4,7 @@ import { onMounted, ref } from "vue";
 import { api } from "../api.js";
 import { deployStatusLabel, formatDateTime, notifyDraftsChanged } from "../publish.js";
 
+const props = defineProps({ canEditFormText: { type: Boolean, default: false } });
 const emit = defineEmits(["unauthorized"]);
 
 const loading = ref(true);
@@ -26,7 +27,9 @@ onMounted(load);
 
 async function restore(version) {
   const ok = window.confirm(
-    `確定要把第 ${version.id} 版（${formatDateTime(version.publishedAt)}）還原為草稿嗎？\n\n所有模組的草稿會換成這一版的內容，目前尚未發布的草稿修改會被取代。網站不會馬上改變，要再按「發布」才會更新。`,
+    `確定要把第 ${version.id} 版（${formatDateTime(version.publishedAt)}）還原為草稿嗎？\n\n所有模組的草稿會換成這一版的內容，目前尚未發布的草稿修改會被取代。網站不會馬上改變，要再按「發布」才會更新。${
+      props.canEditFormText ? "" : "\n\n「表單文字」只有超級管理員能修改，不在這次還原範圍內。"
+    }`,
   );
   if (!ok) return;
   restoringId.value = version.id;

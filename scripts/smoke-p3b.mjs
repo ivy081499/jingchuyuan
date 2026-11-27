@@ -175,6 +175,12 @@ try {
 
   const q2 = `${originalQuestion}（P3b-2）`;
   await editFaq(editorCookie, (d) => (d.faqs[0].question = q2));
+  // 表單文字 (super admin only) also changes in v2, so restoring v1 touches a module editors may not edit.
+  const formDraft = await getDraft(superCookie, "contact_form");
+  const formData2 = structuredClone(formDraft.data);
+  formData2.contactForm.submitLabel = "P3b 送出";
+  const formSave = await call("/api/admin/drafts/contact_form", { method: "PUT", cookie: superCookie, body: { revision: formDraft.revision, data: formData2 } });
+  if (formSave.status !== 200) throw new Error(`contact_form save failed: ${JSON.stringify(formSave.data)}`);
   const pub2 = await publish(editorCookie, "冒煙測試第二版");
   const v2 = pub2.data.version?.id;
   check("second publish → 200", pub2.status === 200 && v2 > v1);
@@ -192,11 +198,14 @@ try {
   const faqRevBefore = (await getDraft(editorCookie, "faqs")).revision;
   const restore = await call(`/api/admin/versions/${v1}/restore`, { method: "POST", cookie: editorCookie });
   check("restore v1 → 200, faqs restored", restore.status === 200 && restore.data.restoredModules?.join() === "faqs", JSON.stringify(restore.data));
+  check("editor restore skips 表單文字", restore.data.skippedModules?.join() === "contact_form" && (await getDraft(superCookie, "contact_form")).data.contactForm.submitLabel === "P3b 送出", JSON.stringify(restore.data));
   const faqAfter = await getDraft(editorCookie, "faqs");
   check("restore bumps revision", faqAfter.revision === faqRevBefore + 1 && faqAfter.data.faqs[0].question === q1);
   check("restore does not publish", (await getContent()).version?.id === v2);
   const diff2 = allChanges(await call("/api/admin/diff", { cookie: editorCookie }));
   check("diff shows reversal (v2 → v1 value)", diff2.length === 1 && diff2[0].old === q2 && diff2[0].new === q1, JSON.stringify(diff2));
+  const superRestore = await call(`/api/admin/versions/${v1}/restore`, { method: "POST", cookie: superCookie });
+  check("super admin restore includes 表單文字", superRestore.status === 200 && superRestore.data.restoredModules?.join() === "contact_form" && !superRestore.data.skippedModules?.length, JSON.stringify(superRestore.data));
   check("restore unknown id → 404", (await call("/api/admin/versions/999999999/restore", { method: "POST", cookie: editorCookie })).status === 404);
   const pub3 = await publish(editorCookie, "還原第一版");
   const content3 = await getContent();

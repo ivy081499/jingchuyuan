@@ -2,10 +2,12 @@
 // Does not publish. Every module that changes gets its revision bumped, so an editor with the old
 // draft open gets the usual "已被他人修改" conflict instead of overwriting the restored content.
 // The other way round too: if anyone saved one of those drafts after we read them, nothing is restored (409).
+// Modules the user may not edit (表單文字 for editors, permission form_settings.manage) are left as they are.
 import { audit } from "../../../../../server/lib/audit.js";
 import { canonicalJson, loadDrafts } from "../../../../../server/lib/content.js";
 import { getAuth, requirePermission } from "../../../../../server/lib/guard.js";
 import { fail, ok } from "../../../../../server/lib/http.js";
+import { hasPermission } from "../../../../../src/lib/admin/permissions.js";
 import { CONTENT_MODULES, moduleSlice } from "../../../../../src/lib/content/modules.js";
 import { siteContentSchema } from "../../../../../src/lib/content/schema.js";
 
@@ -24,7 +26,9 @@ export async function onRequestPost(context) {
 
   const drafts = await loadDrafts(env);
   const now = Date.now();
-  const changed = CONTENT_MODULES.filter((mod) => canonicalJson(moduleSlice(mod, parsed.data)) !== canonicalJson(drafts.get(mod.key).data));
+  const differs = CONTENT_MODULES.filter((mod) => canonicalJson(moduleSlice(mod, parsed.data)) !== canonicalJson(drafts.get(mod.key).data));
+  const changed = differs.filter((mod) => hasPermission(user.role, mod.permission));
+  const skipped = differs.filter((mod) => !changed.includes(mod));
   if (changed.length) {
     // First statement aborts the whole batch (one transaction) when any draft moved on since we read it:
     // json() on a non-JSON string raises an error. Each UPDATE also requires the revision we read.
@@ -52,14 +56,17 @@ export async function onRequestPost(context) {
   }
 
   const labels = changed.map((mod) => mod.label);
+  const skippedLabels = skipped.map((mod) => mod.label).join("、");
+  const skippedNote = skipped.length ? `；${skippedLabels}沒有權限修改，未還原` : "";
   await audit(env, request, {
     actorId: user.id,
     action: "version_restored",
     target: `version:${id}`,
-    summary: `將第 ${id} 版還原為草稿${labels.length ? `（${labels.join("、")}）` : "（草稿已與該版相同）"}`,
+    summary: `將第 ${id} 版還原為草稿${labels.length ? `（${labels.join("、")}）` : "（草稿已與該版相同）"}${skippedNote}`,
   });
   return ok({
     restoredModules: changed.map((mod) => mod.key),
-    message: changed.length ? `已將第 ${id} 版還原為草稿，請檢查差異後再發布` : `草稿已與第 ${id} 版相同`,
+    skippedModules: skipped.map((mod) => mod.key),
+    message: `${changed.length ? `已將第 ${id} 版還原為草稿，請檢查差異後再發布` : `草稿已與第 ${id} 版相同`}${skippedNote}`,
   });
 }
