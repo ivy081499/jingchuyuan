@@ -262,7 +262,7 @@
 | 預覽 | 模擬 Google 搜尋結果樣子 |
 | 搜尋引擎索引 | 每頁「不讓搜尋引擎收錄」開關 |
 | sitemap | build 時自動產生，排除隱藏／不收錄頁面 |
-| robots.txt | 自動產生，指向 sitemap |
+| robots.txt | 自動產生，指向 sitemap；測試站 build 設 `SITE_NOINDEX=1` 時改為全站 Disallow，並對每頁加 `X-Robots-Tag: noindex`（正式站不設） |
 | JSON-LD | 由 M05 自動產生 |
 | 轉址管理 | 舊網址 → 新網址（301）；build 時輸出 `_redirects` |
 

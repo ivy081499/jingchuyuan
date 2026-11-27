@@ -1,6 +1,6 @@
 // Build-time generated root files (spec M13, §8-D): sitemap.xml, robots.txt, _redirects.
 // Pure functions of the validated site content, plus an Astro integration that writes them into dist.
-import { writeFile } from "node:fs/promises";
+import { appendFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { FIXED_PAGES } from "./schema.js";
 
@@ -34,10 +34,22 @@ ${urls}
 `;
 }
 
-export const robotsTxt = (content) => `User-agent: *
+export const robotsTxt = (content, { noindex = false } = {}) =>
+  noindex
+    ? `User-agent: *
+Disallow: /
+`
+    : `User-agent: *
 Allow: /
 
 Sitemap: ${absolute(content.site.siteUrl, "/sitemap.xml")}
+`;
+
+// Test sites (SITE_NOINDEX=1 at build time): keep search engines out so they never list a copy of the real site.
+const NOINDEX_HEADERS = `
+# SITE_NOINDEX=1: test site, keep every page out of search engines.
+/*
+  X-Robots-Tag: noindex
 `;
 
 /** Cloudflare Pages `_redirects`: one "from to 301" line per redirect (schema forbids spaces in both). */
@@ -54,7 +66,12 @@ export function generatedRootFiles() {
         const content = await loadSiteContent();
         const out = fileURLToPath(dir);
         await writeFile(`${out}/sitemap.xml`, sitemapXml(content));
-        await writeFile(`${out}/robots.txt`, robotsTxt(content));
+        const noindex = process.env.SITE_NOINDEX === "1";
+        await writeFile(`${out}/robots.txt`, robotsTxt(content, { noindex }));
+        if (noindex) {
+          await appendFile(`${out}/_headers`, NOINDEX_HEADERS);
+          logger.warn("SITE_NOINDEX=1: robots.txt disallows everything and every page is sent with X-Robots-Tag: noindex");
+        }
         await writeFile(`${out}/_redirects`, redirectsFile(content));
         logger.info(`sitemap.xml, robots.txt, _redirects (${content.redirects.length} redirects) generated`);
       },
