@@ -1,11 +1,17 @@
-// Outgoing e-mail. Without RESEND_API_KEY (local dev) the message is only logged.
+// Outgoing e-mail. Without RESEND_API_KEY the message is only logged when LOCAL_FAKE_MAIL=1 (set by the
+// local `npm run dev:functions` only); anywhere else a missing key is a send failure and nothing of the
+// message (reset / invitation links) is logged.
 const RESEND_API_URL = "https://api.resend.com/emails";
 const DEFAULT_FROM = "Jingchuyuan <noreply@jingchuyuan.com>";
 
 export async function sendMail(env, { to, subject, text, html }) {
   if (!env.RESEND_API_KEY) {
-    console.log(`[dev-mail] to=${to} subject=${subject}\n${text}`);
-    return { ok: true, logged: true };
+    if (env.LOCAL_FAKE_MAIL === "1") {
+      console.log(`[dev-mail] to=${to} subject=${subject}\n${text}`);
+      return { ok: true, logged: true };
+    }
+    console.error("mail-not-configured", "RESEND_API_KEY is not set; message not sent");
+    return { ok: false };
   }
 
   const response = await fetch(RESEND_API_URL, {

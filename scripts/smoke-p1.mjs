@@ -3,6 +3,7 @@
 // Uses only test accounts (*@example.test) in the LOCAL D1 database.
 // Usage: npm run smoke:p1        (SMOKE_BASE_URL defaults to http://127.0.0.1:3100)
 import { execFileSync } from "node:child_process";
+import http from "node:http";
 import { hashPassword, randomToken, sha256Hex } from "../server/lib/password.js";
 
 const BASE = (process.env.SMOKE_BASE_URL || "http://127.0.0.1:3100").replace(/\/+$/, "");
@@ -89,6 +90,23 @@ r = await call("/api/admin/auth/login", { method: "POST", body: { email: EMAIL, 
 check("login from foreign Origin → 403", r.status === 403 && r.data?.code === "bad-origin");
 
 console.log("Login");
+// Without TURNSTILE_SECRET_KEY only localhost skips the bot check; any other host is refused.
+{
+  const status = await new Promise((resolve, reject) => {
+    const url = new URL("/api/admin/auth/login", BASE);
+    const req = http.request(
+      { hostname: url.hostname, port: url.port, path: url.pathname, method: "POST", headers: { Host: "jcy.example.test", Origin: "http://jcy.example.test", "Content-Type": "application/json" } },
+      (res) => {
+        let text = "";
+        res.on("data", (chunk) => (text += chunk));
+        res.on("end", () => resolve(JSON.parse(text).code));
+      },
+    );
+    req.on("error", reject);
+    req.end(JSON.stringify({ email: "nobody@example.test", password: "x1234567890" }));
+  });
+  check("no Turnstile secret on a non-local host → refused", status === "turnstile-failed", status);
+}
 r = await login(EMAIL, "wrong-password-000");
 check("wrong password → 401 invalid-credentials", r.status === 401 && r.data?.code === "invalid-credentials");
 const wrongMsg = r.data?.message;
@@ -169,7 +187,12 @@ const before = sql(`SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ${
 const f1 = await call("/api/admin/auth/forgot", { method: "POST", body: { email: EMAIL } });
 const f2 = await call("/api/admin/auth/forgot", { method: "POST", body: { email: UNKNOWN } });
 check("forgot → same response for existing / unknown email", f1.status === 200 && f2.status === 200 && f1.data?.message === f2.data?.message);
-const resets = sql(`SELECT token_hash, created_at, expires_at, used_at FROM password_resets WHERE user_id = ${userId} ORDER BY id DESC`);
+// The link is created in the background (waitUntil), so allow it a moment.
+let resets = [];
+for (let i = 0; i < 10 && resets.length <= before; i++) {
+  if (i) await new Promise((done) => setTimeout(done, 300));
+  resets = sql(`SELECT token_hash, created_at, expires_at, used_at FROM password_resets WHERE user_id = ${userId} ORDER BY id DESC`);
+}
 check("forgot created one reset token (hashed, 30 min)", resets.length === before + 1 && resets[0].expires_at - resets[0].created_at === 30 * 60 * 1000 && /^[0-9a-f]{64}$/.test(resets[0].token_hash));
 
 // Only the token hash is stored, so the test injects its own known token (the real

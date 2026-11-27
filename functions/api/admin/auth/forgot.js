@@ -1,5 +1,6 @@
 // POST /api/admin/auth/forgot  { email, turnstileToken? }
-// Always answers with the same message, whether or not the e-mail exists.
+// Always answers with the same message, whether or not the e-mail exists. The account lookup, link and
+// e-mail run in the background (waitUntil), so the response time does not tell whether the account exists.
 import { audit } from "../../../../server/lib/audit.js";
 import { fail, getClientIp, normalizeEmail, ok, readJsonBody } from "../../../../server/lib/http.js";
 import { escapeHtml, sendMail } from "../../../../server/lib/mail.js";
@@ -12,7 +13,7 @@ const IP_WINDOW_MS = 60 * 60 * 1000;
 const IP_MAX_REQUESTS = 10;
 const MESSAGE = "如果這個 Email 有後台帳號，我們已寄出重設密碼連結，請在 30 分鐘內使用。";
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, waitUntil }) {
   const body = await readJsonBody(request);
   if (!body) return fail(400, "bad-request", "資料格式錯誤");
   const email = normalizeEmail(body.email);
@@ -29,13 +30,22 @@ export async function onRequestPost({ request, env }) {
   await audit(env, request, { action: "password_reset_requested", target: email });
   if (ipRequests >= IP_MAX_REQUESTS) return ok({ message: MESSAGE });
 
+  const task = sendResetLink(env, request, email, now).catch((error) =>
+    console.error("forgot-background-error", error instanceof Error ? error.message : String(error)),
+  );
+  if (typeof waitUntil === "function") waitUntil(task);
+  else await task;
+  return ok({ message: MESSAGE });
+}
+
+async function sendResetLink(env, request, email, now) {
   const user = await env.DB.prepare("SELECT id, email, name, status FROM admin_users WHERE email = ?").bind(email).first();
-  if (!user || user.status !== "active") return ok({ message: MESSAGE });
+  if (!user || user.status !== "active") return;
 
   const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ? AND created_at > ?")
     .bind(user.id, now - PER_USER_COOLDOWN_MS)
     .first("n");
-  if (recent > 0) return ok({ message: MESSAGE });
+  if (recent > 0) return;
 
   const token = randomToken(32);
   await env.DB.batch([
@@ -57,6 +67,4 @@ export async function onRequestPost({ request, env }) {
     text: `您好，\n\n請在 30 分鐘內點以下連結重設後台密碼（只能使用一次）：\n${link}\n\n如果不是您本人申請，請忽略這封信。`,
     html: `<p>您好，</p><p>請在 30 分鐘內點以下連結重設後台密碼（只能使用一次）：</p><p><a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p><p>如果不是您本人申請，請忽略這封信。</p>`,
   });
-
-  return ok({ message: MESSAGE });
 }

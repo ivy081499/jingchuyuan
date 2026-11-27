@@ -159,8 +159,11 @@ const isRateLimited = (request) => {
 };
 
 const verifyTurnstile = async (request, env, formData) => {
+  // Without the secret only localhost passes; a real host refuses rather than dropping bot protection.
   if (!env.TURNSTILE_SECRET_KEY) {
-    return true;
+    if (isLocalHost(request)) return true;
+    logContactError("turnstile-not-configured", { hint: "TURNSTILE_SECRET_KEY is not set; submissions are refused." });
+    return false;
   }
 
   const token = getField(formData, "cf-turnstile-response");

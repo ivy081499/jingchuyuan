@@ -1,10 +1,15 @@
-// Turnstile check — only enforced when TURNSTILE_SECRET_KEY is configured.
-import { getClientIp } from "./http.js";
+// Turnstile check. Without TURNSTILE_SECRET_KEY only localhost requests pass (local development);
+// on a real host a missing key refuses the request instead of silently dropping bot protection.
+import { getClientIp, isLocalRequest } from "./http.js";
 
 const TURNSTILE_API_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
 export async function verifyTurnstile(env, request, token) {
-  if (!env.TURNSTILE_SECRET_KEY) return true;
+  if (!env.TURNSTILE_SECRET_KEY) {
+    if (isLocalRequest(request)) return true;
+    console.error("turnstile-not-configured", "TURNSTILE_SECRET_KEY is not set; request refused");
+    return false;
+  }
   if (typeof token !== "string" || !token || token.length > 4096) return false;
 
   try {
