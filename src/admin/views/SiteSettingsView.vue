@@ -75,6 +75,7 @@ function addSocialLink() {
           <CountedField v-model="site.phone.value" label="電話" type="tel" inputmode="tel" :error="err('phone.value') && '電話只能包含數字、空白與 + - ( )，最多 20 字'" />
           <label class="toggle"><input v-model="site.phone.show" type="checkbox" />在網站上顯示</label>
         </div>
+        <p class="hint">關閉「在網站上顯示」時，聯絡頁不顯示，也不會寫進網頁原始碼給搜尋引擎。</p>
         <CountedField
           v-model="site.lineId"
           label="LINE 官方帳號 ID"

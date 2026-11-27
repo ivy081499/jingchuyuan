@@ -28,8 +28,9 @@ const organizationJsonLd = {
   name: site.brandName,
   alternateName: site.alternateName || undefined,
   url: siteUrl,
-  email: site.email.value || undefined,
-  telephone: site.phone.value || undefined,
+  // Only when shown on the site: the 顯示 switch also keeps them out of the page source.
+  email: (site.email.show && site.email.value) || undefined,
+  telephone: (site.phone.show && site.phone.value) || undefined,
   image: absoluteImageUrl,
   description,
   areaServed: site.areaServed || undefined,
