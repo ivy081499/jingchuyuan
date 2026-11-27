@@ -11,8 +11,9 @@ const props = defineProps({
   conflict: { type: Boolean, default: false },
   updatedAt: { type: Number, default: 0 },
   updatedBy: { type: Object, default: null },
+  canDiscard: { type: Boolean, default: false },
 });
-const emit = defineEmits(["save", "reload"]);
+const emit = defineEmits(["save", "reload", "discard"]);
 
 const formatTime = (ms) =>
   new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(ms);
@@ -37,6 +38,7 @@ const status = computed(() => {
       <p v-else-if="props.notice && !props.dirty" class="notice" role="status">{{ props.notice }}（尚未發布，前台不受影響）</p>
       <p class="save-status">{{ status }}</p>
     </div>
+    <button v-if="props.canDiscard" type="button" class="btn secondary" :disabled="props.saving" @click="emit('discard')">放棄草稿</button>
     <button type="button" class="btn" :disabled="props.saving || !props.dirty || props.invalid" @click="emit('save')">
       {{ props.saving ? "儲存中…" : "儲存草稿" }}
     </button>

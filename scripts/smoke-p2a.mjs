@@ -133,7 +133,7 @@ edited.site.footerTagline = `冒煙測試 ${now}`;
 r = await putDraft(editorCookie, "site", original.revision, edited);
 check("PUT with current revision → 200, revision +1", r.status === 200 && r.data?.draft?.revision === original.revision + 1, JSON.stringify(r.data));
 check("saved data returned", r.data?.draft?.data?.site?.footerTagline === edited.site.footerTagline && r.data?.draft?.updatedBy?.name === "P2a 編輯者");
-const savedRevision = r.data?.draft?.revision;
+let savedRevision = r.data?.draft?.revision;
 r = await call("/api/admin/drafts", { cookie: editorCookie });
 check("list marks site as changed from published", r.data?.modules?.find((m) => m.key === "site")?.changed === true);
 
@@ -185,6 +185,16 @@ check("editor GET super-admin-only module → 403", r.status === 403);
 console.log("Audit");
 const audits = sql(`SELECT a.action, a.target FROM audit_log a JOIN admin_users u ON u.id = a.actor_id WHERE u.email = ${q(EDITOR)} AND a.action = 'draft_saved' AND a.at >= ${now}`);
 check("audit_log has draft_saved for draft:site", audits.some((a) => a.target === "draft:site"));
+
+console.log("Discard (放棄草稿)");
+r = await call("/api/admin/drafts/site", { cookie: editorCookie });
+r = await call("/api/admin/drafts/site", { method: "PUT", cookie: editorCookie, body: { revision: r.data.draft.revision, data: r.data.published, discard: true } });
+check("discard → draft equals the published module", r.status === 200 && r.data.message === "已恢復成網站上目前的內容", JSON.stringify(r.data).slice(0, 200));
+savedRevision = r.data.draft.revision;
+check(
+  "discard is audited as such",
+  sql(`SELECT summary FROM audit_log WHERE action = 'draft_saved' AND target = 'draft:site' AND at >= ${now} ORDER BY id DESC LIMIT 1`)[0]?.summary.startsWith("放棄草稿，恢復為線上內容：全站設定"),
+);
 
 console.log("Restore");
 r = await putDraft(editorCookie, "site", savedRevision, original.data);

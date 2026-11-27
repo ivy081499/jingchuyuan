@@ -1,6 +1,7 @@
 // GET /api/admin/drafts/:key — one draft module, plus the same module as currently published (`published`).
-// PUT /api/admin/drafts/:key — save it. Body: { revision, data }. The save only
+// PUT /api/admin/drafts/:key — save it. Body: { revision, data, discard? }. The save only
 // succeeds when `revision` matches the stored one (optimistic concurrency, spec M16).
+// `discard: true` = 「放棄草稿」: only recorded as such when `data` equals the published module.
 import { audit } from "../../../../server/lib/audit.js";
 import { canonicalJson, getPublishedContent, loadDrafts, normalizeContent, toDraft, validateModuleDraft } from "../../../../server/lib/content.js";
 import { getAuth, requirePermission } from "../../../../server/lib/guard.js";
@@ -105,11 +106,16 @@ export async function onRequestPut(context) {
     return conflict(toDraft(await draftRow(env, mod.key)));
   }
 
+  const discarded =
+    body.discard === true &&
+    canonicalJson(result.data) === canonicalJson(moduleSlice(mod, normalizeContent((await getPublishedContent(env)).content)));
   await audit(env, request, {
     actorId: user.id,
     action: "draft_saved",
     target: `draft:${mod.key}`,
-    summary: `儲存草稿：${mod.label}（第 ${body.revision + 1} 版）`,
+    summary: discarded
+      ? `放棄草稿，恢復為線上內容：${mod.label}（第 ${body.revision + 1} 版）`
+      : `儲存草稿：${mod.label}（第 ${body.revision + 1} 版）`,
   });
   const redirectText = rename.added.map((r) => `${r.from} → ${r.to}`).join("、");
   if (seoChanged) {
@@ -125,11 +131,13 @@ export async function onRequestPut(context) {
 
   return ok({
     draft: toDraft(await draftRow(env, mod.key)),
-    message: rename.added.length
-      ? `已儲存草稿，並自動新增轉址：${redirectText}`
-      : seoChanged
-        ? "已儲存草稿，並更新了「SEO 與轉址」中的自動轉址"
-        : "已儲存草稿",
+    message: discarded
+      ? "已恢復成網站上目前的內容"
+      : rename.added.length
+        ? `已儲存草稿，並自動新增轉址：${redirectText}`
+        : seoChanged
+          ? "已儲存草稿，並更新了「SEO 與轉址」中的自動轉址"
+          : "已儲存草稿",
     addedRedirects: rename.added,
   });
 }

@@ -381,6 +381,8 @@ const blockTitle = (block) => `${BLOCK_TYPES[block.type]}${block.heading ? `：$
         :updated-by="draft.updatedBy.value"
         @save="draft.save().then((saved) => saved && loadContext())"
         @reload="draft.reload()"
+        :can-discard="draft.canDiscard.value"
+        @discard="draft.discard()"
       />
     </form>
   </section>

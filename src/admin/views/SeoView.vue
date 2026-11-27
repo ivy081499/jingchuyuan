@@ -93,6 +93,8 @@ function addRedirect() {
         :updated-by="draft.updatedBy.value"
         @save="draft.save()"
         @reload="draft.reload()"
+        :can-discard="draft.canDiscard.value"
+        @discard="draft.discard()"
       />
     </form>
   </section>

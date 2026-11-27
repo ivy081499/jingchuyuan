@@ -12,6 +12,14 @@ import { sessionExpired, setUnsavedGuard } from "./unsaved.js";
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
+// JSON with sorted object keys, so equal content compares equal regardless of key order.
+const canonical = (value) =>
+  Array.isArray(value)
+    ? `[${value.map(canonical).join(",")}]`
+    : value && typeof value === "object"
+      ? `{${Object.keys(value).filter((k) => value[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(",")}}`
+      : JSON.stringify(value ?? null);
+
 const stashKey = (key) => `admin:unsaved-draft:${key}`;
 function writeStash(key, value) {
   try {
@@ -59,6 +67,8 @@ export function useDraft(key, { onUnauthorized } = {}) {
   watch(data, () => (serverErrors.value = {}), { deep: true });
 
   const dirty = computed(() => data.value !== null && JSON.stringify(data.value) !== savedJson.value);
+  // The editor content differs from what the website shows: "放棄草稿，恢復成線上內容" is possible.
+  const canDiscard = computed(() => data.value !== null && published.value !== null && canonical(data.value) !== canonical(published.value));
 
   function apply(draft) {
     data.value = clone(draft.data);
@@ -97,12 +107,13 @@ export function useDraft(key, { onUnauthorized } = {}) {
     }
   }
 
-  async function save() {
+  async function save({ discard = false } = {}) {
     if (saving.value || !data.value) return false;
     saving.value = true;
     error.value = notice.value = "";
     serverErrors.value = {};
-    const result = await api(`/drafts/${key}`, { method: "PUT", body: { revision: revision.value, data: data.value } });
+    const body = { revision: revision.value, data: data.value, ...(discard ? { discard: true } : {}) };
+    const result = await api(`/drafts/${key}`, { method: "PUT", body });
     saving.value = false;
     if (result.status === 401) {
       onUnauthorized?.();
@@ -126,6 +137,16 @@ export function useDraft(key, { onUnauthorized } = {}) {
     await load();
   }
 
+  /** Throws away this module's unpublished changes (saved and unsaved): the draft becomes the website's content again. */
+  async function discard() {
+    if (!canDiscard.value || saving.value) return;
+    if (!window.confirm("確定要放棄這個項目所有尚未發布的修改，恢復成網站上目前的內容嗎？只影響這個項目，其他項目的草稿不變。")) return;
+    const previous = data.value;
+    data.value = clone(published.value);
+    if (!(await save({ discard: true }))) data.value = previous;
+    else notice.value = "已恢復成網站上目前的內容";
+  }
+
   let unregister = null;
   onMounted(() => {
     unregister = setUnsavedGuard(() => dirty.value);
@@ -136,5 +157,5 @@ export function useDraft(key, { onUnauthorized } = {}) {
     if (sessionExpired() && dirty.value) writeStash(key, { revision: revision.value, data: data.value });
   });
 
-  return { loading, loadError, data, published, revision, updatedAt, updatedBy, saving, error, notice, conflict, serverErrors, dirty, load, save, reload };
+  return { loading, loadError, data, published, canDiscard, discard, revision, updatedAt, updatedBy, saving, error, notice, conflict, serverErrors, dirty, load, save, reload };
 }

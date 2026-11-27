@@ -383,6 +383,8 @@ const addCard = (list, prefix) => list.push({ id: newId(prefix), title: "", body
         :updated-by="draft.updatedBy.value"
         @save="draft.save()"
         @reload="draft.reload()"
+        :can-discard="draft.canDiscard.value"
+        @discard="draft.discard()"
       />
     </form>
   </section>
