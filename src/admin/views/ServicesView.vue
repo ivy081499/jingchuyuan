@@ -87,12 +87,13 @@ function onImagePicked(service, item) {
           <CountedField v-model="item.description" label="介紹" :max="200" required multiline :rows="4" :error="err(index, 'description')" />
           <ImageSrcField
             :model-value="imageSrc(item)"
-            label="圖片（選填；預留，目前網站不顯示）"
+            label="服務方案頁圖片（選填，置中裁切為 3:2）"
             clearable
             :error="err(index, 'image.src') || err(index, 'image')"
             @update:model-value="setImageSrc(item, $event)"
             @picked="onImagePicked(item, $event)"
           />
+          <CountedField v-if="item.image" v-model="item.image.alt" label="圖片替代文字" :max="120" required :error="err(index, 'image.alt')" />
           <div class="toggle-row">
             <label class="toggle"><input v-model="item.published" type="checkbox" />上架（顯示在服務方案頁）</label>
             <label class="toggle"><input v-model="item.showInForm" type="checkbox" />出現在聯絡表單的下拉選單</label>

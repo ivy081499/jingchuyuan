@@ -42,6 +42,7 @@ const services = content.services.filter((service) => service.published && !serv
         {
           services.map((service) => (
             <article class="card service-card">
+              {service.image && <img src={service.image.src} alt={service.image.alt} loading="lazy" />}
               <h3>{service.name}</h3>
               {service.price && <p class="service-price-tag">{service.price}</p>}
               <p>{service.description}</p>
@@ -81,6 +82,13 @@ const services = content.services.filter((service) => service.published && !serv
     display: flex;
     min-height: 220px;
     flex-direction: column;
+  }
+
+  .service-card img {
+    width: 100%;
+    aspect-ratio: 3 / 2;
+    object-fit: cover;
+    margin-bottom: 16px;
   }
 
   .service-card h3 {
