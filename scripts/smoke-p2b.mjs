@@ -114,6 +114,32 @@ check("save services draft (new archived item + reorder) → 200", r.status === 
 check("saved order kept", r.data?.draft?.data?.services?.[0]?.id === newService.id);
 revisions.services = r.data?.draft?.revision ?? revisions.services;
 
+const src = "/media/smoke-service.webp";
+const alt = "圖".repeat(120);
+const withImage = clone(services);
+withImage.services[0].image = { src, alt };
+r = await putDraft(editorCookie, "services", revisions.services, withImage);
+check("service image with 120-char alt → 200", r.status === 200 && r.data?.draft?.revision === revisions.services + 1);
+revisions.services = r.data?.draft?.revision ?? revisions.services;
+const savedImage = (await getDraft("services")).data.services[0].image;
+check("service image survives reload", savedImage?.src === src && savedImage?.alt === alt);
+
+for (const [image, field, message] of [
+  ...["/images/old.jpg", "https://example.test/image.jpg", "/media/../bad.jpg", ""].map((url) => [
+    { src: url, alt }, "src", "請從媒體庫選擇圖片",
+  ]),
+  [{ src }, "alt", "請填寫圖片替代文字"],
+  [{ src, alt: "   " }, "alt", "請填寫圖片替代文字"],
+  [{ src, alt: alt + "片" }, "alt", "圖片替代文字最多 120 字"],
+]) {
+  const invalid = clone(services);
+  invalid.services[0].image = image;
+  const res = await putDraft(editorCookie, "services", revisions.services, invalid);
+  check(`invalid service image ${field} (${field === "src" ? image.src : image.alt?.length}) → 400`,
+    res.status === 400 && res.data?.code === "invalid-content" &&
+    res.data.issues?.some((issue) => issue.path === `services.0.image.${field}` && issue.message === message));
+}
+
 const firstName = originals.services.data.services[0]?.name;
 const dup = clone(services);
 dup.services[0].name = firstName;
