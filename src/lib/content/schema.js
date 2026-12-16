@@ -309,6 +309,7 @@ export const contactFormSchema = z.object({
   contact: formField({ placeholder: text(60), maxLength: z.number().int().min(1).max(1000) }),
   message: formField({ placeholder: text(60), maxLength: z.number().int().min(1).max(1000), required: z.boolean() }),
   submitLabel: requiredText(20),
+  offlineMessage: text(200).optional(),
 });
 
 const unique = (ctx, list, key, path, message) => {

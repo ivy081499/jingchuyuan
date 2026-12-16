@@ -31,7 +31,6 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
           <a
             class="button"
             href={lineWebUrl}
-            aria-label="加入 LINE 官方帳號"
             target="_blank"
             rel="noreferrer"
             data-line-app-url={lineAppUrl}
@@ -42,7 +41,6 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
           <a
             class="button secondary"
             href={instagramButtonUrl}
-            aria-label="前往 Instagram"
             target="_blank"
             rel="noreferrer"
           >
@@ -90,6 +88,7 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
         action="/api/contact"
         method="post"
         data-contact-form
+        data-offline-message={form.offlineMessage?.trim() || "表單暫時無法送出，請稍後再試，或直接透過 LINE 聯絡。"}
         novalidate
       >
         <input
@@ -442,9 +441,7 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
       } | null;
 
       if (!response.ok || !result?.ok) {
-        const message =
-          result?.message ||
-          "表單暫時無法送出，請稍後再試，或直接透過 LINE 聯絡。";
+        const message = result?.message || contactForm.dataset.offlineMessage!;
         showFormStatus(message, "error");
         resetTurnstile();
         return;
@@ -456,7 +453,7 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY;
       showFormStatus(message, "success");
       resetTurnstile();
     } catch {
-      const message = "表單暫時無法送出，請稍後再試，或直接透過 LINE 聯絡。";
+      const message = contactForm.dataset.offlineMessage!;
       showFormStatus(message, "error");
       resetTurnstile();
     } finally {

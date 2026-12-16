@@ -88,6 +88,7 @@ const FIELD_LABELS = {
   message: "訊息",
   required: "必填",
   submitLabel: "送出按鈕文字",
+  offlineMessage: "連線失敗提示",
   kind: "類型",
   page: "頁面",
   imageSide: "圖片位置",

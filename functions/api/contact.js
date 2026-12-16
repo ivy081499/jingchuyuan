@@ -256,14 +256,14 @@ export async function onRequestPost({ request, env, waitUntil }) {
 
   const fakeMail = isLocalFakeMail(request, env);
 
-  if (!env.RESEND_API_KEY && !fakeMail) {
-    logContactError("missing-resend-api-key");
-    return errorResponse("missing-resend-api-key", undefined, responseHeaders);
-  }
-
-  // Never throws: built-in defaults when D1 is missing or unreadable.
+  // Read only after origin and rate checks, including when mail is unavailable.
   const settings = await getFormSettings(env);
   const failureMessage = settings.failureMessage;
+
+  if (!env.RESEND_API_KEY && !fakeMail) {
+    logContactError("missing-resend-api-key");
+    return errorResponse("missing-resend-api-key", failureMessage, responseHeaders);
+  }
 
   try {
     const formData = await request.formData();

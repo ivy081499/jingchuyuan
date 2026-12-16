@@ -212,8 +212,11 @@ onBeforeUnmount(() => unregister?.());
       </fieldset>
 
       <fieldset>
-        <legend>送出按鈕</legend>
+        <legend>送出按鈕與連線提示</legend>
         <CountedField v-model="form.submitLabel" label="按鈕文字" :max="20" required :error="err('submitLabel')" />
+        <CountedField v-model="form.offlineMessage" label="連線失敗提示" :max="200" multiline :rows="2" :error="err('offlineMessage')"
+          hint="訪客無法收到網站回應時顯示。留空會使用預設文字。"
+          placeholder="表單暫時無法送出，請稍後再試，或直接透過 LINE 聯絡。" />
       </fieldset>
 
       <DraftSaveBar
