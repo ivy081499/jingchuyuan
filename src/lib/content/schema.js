@@ -2,7 +2,7 @@
 // Plain JS + zod so it can be imported by Astro (build), Pages Functions (API)
 // and the admin SPA alike. Text is plain text; "\n" is a line break.
 import { z } from "zod";
-import { isImageReference } from "./media.js";
+import { isImageReference, mediaKeyFromUrl } from "./media.js";
 
 // Chinese (Taiwan) default error messages for every schema below.
 z.config(z.locales.zhTW());
@@ -211,7 +211,11 @@ export const serviceSchema = z.object({
   name: requiredText(20),
   price: text(40),
   description: requiredText(200),
-  image: imageSchema.nullable(),
+  image: imageSchema.extend({
+    src: z.string({ error: "請從媒體庫選擇圖片" }).refine((src) => mediaKeyFromUrl(src) !== null, "請從媒體庫選擇圖片"),
+    alt: z.string({ error: "請填寫圖片替代文字" }).max(120, "圖片替代文字最多 120 字").trim().min(1, "請填寫圖片替代文字"),
+    label: text(40).default(""),
+  }).nullish().transform((image) => image ?? null),
   published: z.boolean(),
   showInForm: z.boolean(),
   archived: z.boolean(),
