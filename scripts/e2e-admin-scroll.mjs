@@ -39,7 +39,10 @@ async function check(page, mobile) {
   await page.locator('input[type=password]').fill(password);
   await page.locator('button[type=submit]').click();
   const nav = page.locator("#admin-sidebar");
-  await nav.waitFor();
+  await nav.waitFor({ state: "attached" });
+  const toggle = page.locator(".menu-toggle");
+  if (mobile) await nav.waitFor({ state: "hidden" });
+  else await nav.waitFor({ state: "visible" });
   assert.equal(await nav.locator('a[href^="#/"]').count(), items.length);
   // Keep short views scrollable so browser clamping cannot hide a missing reset.
   await page.addStyleTag({ content: "main.content::after { content: ''; display: block; height: 150vh }" });
@@ -51,6 +54,8 @@ async function check(page, mobile) {
   for (const { href, label } of items) {
     console.log(page.viewportSize().width, label);
     const main = page.locator("main.content");
+    // visibility:hidden preserves layout. Seed the scroll offset before
+    // opening so frame sampling also catches jumps during the transition.
     const bottom = await nav.evaluate(sidebar => {
       sidebar.scrollTop = sidebar.scrollHeight;
       return sidebar.scrollTop;
@@ -79,8 +84,11 @@ async function check(page, mobile) {
       sample();
     });
     if (mobile) {
-      await page.locator(".menu-toggle").click();
+      await toggle.click();
+      await nav.waitFor({ state: "visible" });
+      assert.equal(await toggle.getAttribute("aria-expanded"), "true");
       await page.waitForFunction(() => document.querySelector("#admin-sidebar").getBoundingClientRect().left === 0);
+      assert.equal(await nav.evaluate(el => el.scrollTop), bottom);
       assert.equal(await main.evaluate(el => el.inert && getComputedStyle(el).overflowY === "hidden" && el.scrollTop), depth);
     }
     // Playwright click would scroll offscreen links into view before dispatch.
@@ -97,7 +105,8 @@ async function check(page, mobile) {
       return heading && heading.textContent.trim() === expected && document.activeElement === heading;
     }, label, { timeout: 5000 });
     if (mobile) {
-      assert.equal(await page.locator(".menu-toggle").getAttribute("aria-expanded"), "false");
+      assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+      await nav.waitFor({ state: "hidden" });
       await page.waitForFunction(() => document.querySelector("#admin-sidebar").getBoundingClientRect().right <= 0);
     }
     await page.waitForFunction(() => document.querySelector("main.content").scrollTop === 0);
