@@ -5,7 +5,7 @@ import { fail, ok } from "../../../../../server/lib/http.js";
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const settings = config(env, url);
-  if (url.searchParams.has("status")) return ok({ enabled: !!settings });
+  if (url.searchParams.has("status")) return ok({ enabled: !!settings, localFake: settings?.fake === true });
   if (!settings) return fail(503, "not-configured", "尚未設定");
 
   const state = randomToken();

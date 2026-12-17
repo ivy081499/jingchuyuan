@@ -11,7 +11,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "db:migrate:local": "wrangler d1 migrations apply DB --local -c wrangler.local.toml",
-    "dev:functions": "wrangler pages dev dist --port 3100 --compatibility-date=2025-09-01 --d1 DB=00000000-0000-0000-0000-000000000000 --r2 MEDIA=jingchuyuan-media-local --binding LOCAL_FAKE_MAIL=1",
+    "dev:functions": "wrangler pages dev dist --port 3100 --compatibility-date=2025-09-01 --d1 DB=00000000-0000-0000-0000-000000000000 --r2 MEDIA=jingchuyuan-media-local --binding LOCAL_FAKE_MAIL=1 --binding LOCAL_FAKE_GOOGLE=1",
     "dev:full": "astro build && npm run dev:functions",
     "admin:create": "node scripts/create-admin.mjs",
     "smoke:p1": "node scripts/smoke-p1.mjs",
@@ -26,6 +26,8 @@
     "smoke:p4a": "node scripts/smoke-p4a.mjs",
     "smoke:p4b": "node scripts/smoke-p4b.mjs",
     "media:import-legacy": "node scripts/media-import-legacy.mjs",
+    "test:admin-google": "node --test scripts/admin-google.test.mjs",
+    "e2e:admin-google": "node scripts/e2e-admin-google.mjs",
     "e2e:admin-scroll": "node scripts/e2e-admin-scroll.mjs"
   },
   "dependencies": {
