@@ -29,10 +29,29 @@ const props = defineProps({
 const emit = defineEmits(["logout", "unauthorized"]);
 
 const menuOpen = ref(false);
-watch(
-  () => props.path,
-  () => (menuOpen.value = false),
-);
+const content = ref(null);
+
+function resetContent() {
+  menuOpen.value = false;
+  window.scrollTo({ top: 0, behavior: "instant" });
+  content.value.scrollTop = 0;
+  const heading = content.value.querySelector("h1, h2");
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
+}
+
+// Only reset after an accepted hash change has rendered the new view.
+watch(() => props.path, resetContent, { flush: "post" });
+
+function reselect(event) {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  if (event.target.closest("a.active")) {
+    event.preventDefault();
+    resetContent();
+  }
+}
 
 const groups = computed(() =>
   MODULE_GROUPS.map((group) => ({
@@ -106,7 +125,7 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
       </div>
     </header>
 
-    <nav id="admin-sidebar" class="sidebar" :class="{ open: menuOpen }" aria-label="後台選單">
+    <nav @click="reselect" id="admin-sidebar" class="sidebar" :class="{ open: menuOpen }" aria-label="後台選單">
       <div v-for="group in groups" :key="group.label" class="nav-group">
         <p class="nav-group-label">{{ group.label }}</p>
         <a v-for="item in group.items" :key="item.key" :href="hrefFor(item.key)" :class="{ active: current.key === item.key }">
@@ -123,7 +142,7 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
     </nav>
     <div v-if="menuOpen" class="backdrop" @click="menuOpen = false"></div>
 
-    <main class="content">
+    <main ref="content" class="content">
       <ChangePasswordView v-if="current.key === 'account'" @unauthorized="emit('unauthorized')" />
       <SiteSettingsView v-else-if="current.key === 'site'" @unauthorized="emit('unauthorized')" />
       <NavMenuView v-else-if="current.key === 'nav'" @unauthorized="emit('unauthorized')" />
