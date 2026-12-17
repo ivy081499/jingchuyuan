@@ -25,7 +25,8 @@
     "smoke:p3c": "node scripts/smoke-p3c.mjs",
     "smoke:p4a": "node scripts/smoke-p4a.mjs",
     "smoke:p4b": "node scripts/smoke-p4b.mjs",
-    "media:import-legacy": "node scripts/media-import-legacy.mjs"
+    "media:import-legacy": "node scripts/media-import-legacy.mjs",
+    "e2e:admin-scroll": "node scripts/e2e-admin-scroll.mjs"
   },
   "dependencies": {
     "@astrojs/vue": "^6.0.1",
@@ -34,6 +35,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "playwright": "1.66.0",
     "wrangler": "^4.165.0"
   }
 }

@@ -29,3 +29,5 @@ pnpm-debug.log*
 .dev.vars
 # remote D1 config with the real database_id (CLOUDFLARE_DEPLOY.md), never committed
 wrangler.remote.toml
+
+/test-results/
