@@ -31,7 +31,7 @@ export async function onRequestPost({ request, env }) {
   }
 
   const user = await env.DB.prepare(
-    "SELECT id, email, name, role, status, password_hash, password_salt, must_change_password, failed_count, locked_until FROM admin_users WHERE email = ?",
+    "SELECT id, email, name, role, status, password_hash, password_salt, must_change_password, failed_count, locked_until FROM admin_users WHERE email = ? AND role = 'super_admin' AND status = 'active'",
   )
     .bind(email)
     .first();
@@ -85,7 +85,7 @@ export async function onRequestPost({ request, env }) {
     return lockedNow ? LOCKED() : INVALID();
   }
 
-  const cookie = await finishLogin(env, request, user, ip, remember, remember ? "記住我" : null);
+  const cookie = await finishLogin(env, request, user, ip, remember, "緊急救援登入");
   return ok(
     {
       user: {

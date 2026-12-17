@@ -69,3 +69,88 @@ for (const [name, override] of Object.entries({
     if (["unknown", "disabled"].includes(name)) assert.equal(result.headers.get("Location"), "/admin/?google=denied");
   });
 }
+
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { hashPassword } from "../server/lib/password.js";
+import { onRequestPost as rescue } from "../functions/api/admin/auth/login.js";
+import { onRequestPost as create } from "../functions/api/admin/users/index.js";
+import { onRequestDelete as remove } from "../functions/api/admin/users/[id].js";
+
+test("救援限超管、最後超管保護、Google 名單新增與移除", async t => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
+  const stmt = (text) => ({
+    args: [],
+    bind(...args) {
+      return { ...this, args };
+    },
+    async first(col) {
+      const row = db.prepare(text).get(...this.args) ?? null;
+      return col ? row?.[col] ?? null : row;
+    },
+    async all() {
+      return { results: db.prepare(text).all(...this.args) };
+    },
+    async run() {
+      const r = db.prepare(text).run(...this.args);
+      return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
+    },
+    runSync() {
+      const r = db.prepare(text).run(...this.args);
+      return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
+    },
+  });
+  const DB = {
+    prepare: stmt,
+    async batch(list) {
+      db.exec("BEGIN");
+      try {
+        const out = list.map((s) => s.runSync());
+        db.exec("COMMIT");
+        return out;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+  };
+  const env = { DB, LOCAL_FAKE_GOOGLE: "1" };
+  const origin = "http://127.0.0.1:3100";
+  const data = { auth: { user: { id: 1, role: "super_admin" } } };
+  const request = body => new Request(origin, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const password = "test-rescue-123";
+  const { hash, salt } = await hashPassword(password);
+  const email = "google-guest@example.test";
+  const root = "root@example.test";
+  db.prepare("INSERT INTO admin_users(email,role,password_hash,password_salt,created_at) VALUES (?, 'super_admin', ?, ?, 1)").run(root, hash, salt);
+  const login = email => rescue({ env, request: request({ email, password }) });
+  assert.equal((await login(root)).status, 200);
+  assert.equal(db.prepare("SELECT summary FROM audit_log WHERE action='login_success'").get().summary, "緊急救援登入");
+  const drop = id => remove({ env, data, request: request({}), params: { id } });
+  assert.equal((await drop(1)).status, 400);
+  data.auth.user.id = 99; // Stale session from another super admin.
+  assert.equal((await (await drop(1)).json()).code, "last-super-admin");
+  data.auth.user.id = 1;
+  const google = async () => {
+    const start = await begin(env, origin);
+    const cookie = start.headers.get("set-cookie").split(";")[0];
+    const link = (await start.text()).match(/href="([^"]+code=guest[^"]+)"/)[1].replace("&amp;", "&");
+    const result = await callback({ env, request: new Request(origin + link, { headers: { cookie } }) });
+    return result.headers.get("location");
+  };
+  assert.equal(await google(), "/admin/?google=denied");
+  const add = () => create({ env, data, request: request({ name: "測試", email, role: "editor" }) });
+  const account = await (await add()).json();
+  assert.equal(account.user.mustChangePassword, false);
+  assert.equal(account.temporaryPassword, undefined);
+  assert.equal(await google(), "/admin/");
+  db.prepare("UPDATE admin_users SET password_hash=?, password_salt=? WHERE email=?").run(hash, salt, email);
+  assert.equal((await login(email)).status, 401);
+  assert.deepEqual(await (await login(email)).json(), await (await login("unknown@example.test")).json());
+  assert.equal((await drop(account.user.id)).status, 200);
+  assert.equal(db.prepare("SELECT count(*) n FROM admin_sessions WHERE user_id=?").get(account.user.id).n, 0);
+  assert.equal(await google(), "/admin/?google=denied");
+  assert.equal((await add()).status, 200);
+});

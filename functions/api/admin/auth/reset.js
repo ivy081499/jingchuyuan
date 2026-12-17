@@ -19,12 +19,12 @@ export async function onRequestPost({ request, env }) {
 
   const now = Date.now();
   const row = await env.DB.prepare(
-    `SELECT r.id, r.user_id, u.email, u.status FROM password_resets r JOIN admin_users u ON u.id = r.user_id
+    `SELECT r.id, r.user_id, u.email, u.status, u.role FROM password_resets r JOIN admin_users u ON u.id = r.user_id
       WHERE r.token_hash = ? AND r.used_at IS NULL AND r.expires_at > ?`,
   )
     .bind(await sha256Hex(token), now)
     .first();
-  if (!row || row.status !== "active") return INVALID();
+  if (!row || row.role !== "super_admin" || row.status !== "active") return INVALID();
 
   // Claim the token atomically so it can only ever be used once.
   const claim = await env.DB.prepare("UPDATE password_resets SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(now, row.id).run();
@@ -32,7 +32,7 @@ export async function onRequestPost({ request, env }) {
 
   const { hash, salt } = await hashPassword(password);
   await env.DB.prepare(
-    "UPDATE admin_users SET password_hash = ?, password_salt = ?, must_change_password = 0, failed_count = 0, locked_until = NULL WHERE id = ?",
+    "UPDATE admin_users SET password_hash = ?, password_salt = ?, must_change_password = 0, failed_count = 0, locked_until = NULL WHERE id = ? AND role = 'super_admin' AND status = 'active'",
   )
     .bind(hash, salt, row.user_id)
     .run();

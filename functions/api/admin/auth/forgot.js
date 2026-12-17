@@ -39,7 +39,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
 }
 
 async function sendResetLink(env, request, email, now) {
-  const user = await env.DB.prepare("SELECT id, email, name, status FROM admin_users WHERE email = ?").bind(email).first();
+  const user = await env.DB.prepare("SELECT id, email, name, status FROM admin_users WHERE email = ? AND role = 'super_admin' AND status = 'active'").bind(email).first();
   if (!user || user.status !== "active") return;
 
   const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ? AND created_at > ?")
