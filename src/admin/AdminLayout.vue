@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api } from "./api.js";
 import { findModule, MODULE_GROUPS } from "./modules.js";
 import { DRAFTS_CHANGED_EVENT } from "./publish.js";
@@ -30,11 +30,19 @@ const emit = defineEmits(["logout", "unauthorized"]);
 
 const menuOpen = ref(false);
 const content = ref(null);
-
-function resetContent() {
+const mobile = window.matchMedia("(max-width: 800px)");
+function closeDrawer() {
   menuOpen.value = false;
-  window.scrollTo({ top: 0, behavior: "instant" });
-  content.value.scrollTop = 0;
+}
+onMounted(() => mobile.addEventListener("change", closeDrawer));
+onBeforeUnmount(() => mobile.removeEventListener("change", closeDrawer));
+
+async function resetContent() {
+  menuOpen.value = false;
+  // Unlock the drawer background before moving focus. CSS controls motion.
+  await nextTick();
+  if (!content.value) return;
+  content.value.scrollTo({ top: 0, left: 0, behavior: "auto" });
   const heading = content.value.querySelector("h1, h2");
   if (heading) {
     heading.tabIndex = -1;
@@ -142,7 +150,7 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
     </nav>
     <div v-if="menuOpen" class="backdrop" @click="menuOpen = false"></div>
 
-    <main ref="content" class="content">
+    <main ref="content" class="content" :inert="menuOpen">
       <ChangePasswordView v-if="current.key === 'account'" @unauthorized="emit('unauthorized')" />
       <SiteSettingsView v-else-if="current.key === 'site'" @unauthorized="emit('unauthorized')" />
       <NavMenuView v-else-if="current.key === 'nav'" @unauthorized="emit('unauthorized')" />
@@ -179,8 +187,20 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
 .shell {
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
-  min-height: 100vh;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  overflow: clip;
+}
+.sidebar, .content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.content { overflow-anchor: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .content { scroll-behavior: smooth; }
 }
 .topbar {
   grid-column: 1 / -1;
@@ -259,11 +279,15 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
     left: 0;
     z-index: 40;
     width: min(280px, 82vw);
-    overflow-y: auto;
+    visibility: hidden;
     transform: translateX(-100%);
-    transition: transform 0.2s ease;
+    transition: transform 0.2s ease, visibility 0s 0.2s;
   }
-  .sidebar.open { transform: none; }
+  .sidebar.open { transform: none; visibility: visible; transition-delay: 0s; }
+  .content[inert] { overflow: hidden; }
+  @media (prefers-reduced-motion: reduce) {
+    .sidebar { transition: none; }
+  }
   .backdrop { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(48, 43, 37, 0.35); }
   .content { padding: 20px 16px; }
   .panel { padding: 20px; }
