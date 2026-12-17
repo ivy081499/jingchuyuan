@@ -1,6 +1,4 @@
 <script setup>
-// M02 帳號管理 (super admin): list, create (temporary password shown once, or invitation e-mail), edit name / role,
-// disable / enable, send a password e-mail. The API enforces every rule; this screen only mirrors them.
 import { onMounted, reactive, ref } from "vue";
 import { ROLES } from "../../lib/admin/permissions.js";
 import { api } from "../api.js";
@@ -49,23 +47,17 @@ function show(result) {
 
 // ---------- create ----------
 const creating = ref(false);
-const createForm = reactive({ name: "", email: "", role: "editor", mode: "invite" });
+const createForm = reactive({ name: "", email: "", role: "editor" });
 const createError = ref("");
 const createBusy = ref(false);
-const created = ref(null); // { email, temporaryPassword } shown once
-const copied = ref(false);
 
 function openCreate() {
-  Object.assign(createForm, { name: "", email: "", role: "editor", mode: "invite" });
+  Object.assign(createForm, { name: "", email: "", role: "editor" });
   createError.value = "";
-  created.value = null;
-  copied.value = false;
   creating.value = true;
 }
 function closeCreate() {
-  if (created.value && !window.confirm("臨時密碼關閉後就不會再顯示，確定已經複製了嗎？")) return;
   creating.value = false;
-  created.value = null;
 }
 async function submitCreate() {
   createError.value = "";
@@ -77,22 +69,8 @@ async function submitCreate() {
   if (result.status === 401) return emit("unauthorized");
   if (!result.ok) return (createError.value = result.data.message);
   await load();
-  if (result.data.temporaryPassword) {
-    created.value = { email: result.data.user.email, temporaryPassword: result.data.temporaryPassword };
-    error.value = "";
-    notice.value = "";
-  } else {
-    creating.value = false;
-    show(result);
-  }
-}
-async function copyPassword() {
-  try {
-    await navigator.clipboard.writeText(created.value.temporaryPassword);
-    copied.value = true;
-  } catch {
-    copied.value = false;
-  }
+  creating.value = false;
+  show(result);
 }
 
 // ---------- edit ----------
@@ -129,8 +107,15 @@ async function setStatus(user, status) {
   busyId.value = null;
   if (show(result)) await load();
 }
+async function removeUser(user) {
+  if (!window.confirm(`確定移除 ${user.email}？對方會立即登出，之後須重新新增帳號。`)) return;
+  busyId.value = user.id;
+  const result = await api(`/users/${user.id}`, { method: "DELETE" });
+  busyId.value = null;
+  if (show(result)) await load();
+}
 async function sendReset(user) {
-  const what = user.lastLoginAt ? "重設密碼信（30 分鐘內有效）" : "邀請信（24 小時內有效）";
+  const what = "救援密碼設定信（30 分鐘內有效）";
   if (!window.confirm(`要寄送${what}給 ${user.email} 嗎？`)) return;
   busyId.value = user.id;
   const result = await api(`/users/${user.id}/reset`, { method: "POST" });
@@ -142,7 +127,7 @@ async function sendReset(user) {
 <template>
   <section class="panel editor users-panel">
     <h1>帳號管理</h1>
-    <p class="muted">管理可以登入後台的人。停用的帳號會立即登出且無法登入，帳號與操作紀錄都會保留。系統至少要保留 1 位啟用中的超級管理員。</p>
+    <p class="muted">管理可以使用 Google 登入後台的人。停用的帳號會立即登出且無法登入，帳號與操作紀錄都會保留。系統至少要保留 1 位啟用中的超級管理員。</p>
     <p><button class="btn" type="button" @click="openCreate">新增帳號</button></p>
 
     <p v-if="error" class="alert" role="alert">{{ error }}</p>
@@ -159,45 +144,31 @@ async function sendReset(user) {
         </div>
         <p class="users-meta muted">
           {{ user.email }}・最後登入：{{ user.lastLoginAt ? formatDateTime(user.lastLoginAt) : "尚未登入" }}
-          <template v-if="user.status === 'active' && user.mustChangePassword">・首次登入需設定密碼</template>
         </p>
         <div class="users-actions">
           <button class="btn secondary" type="button" :disabled="busyId === user.id" @click="openEdit(user)">編輯</button>
           <template v-if="user.id !== selfId">
             <button v-if="user.status === 'active'" class="btn secondary" type="button" :disabled="busyId === user.id" @click="setStatus(user, 'disabled')">停用</button>
             <button v-else class="btn secondary" type="button" :disabled="busyId === user.id" @click="setStatus(user, 'active')">啟用</button>
+            <button class="btn secondary" type="button" :disabled="busyId === user.id" @click="removeUser(user)">移除</button>
           </template>
-          <button v-if="user.status === 'active'" class="btn secondary" type="button" :disabled="busyId === user.id" @click="sendReset(user)">
-            {{ user.lastLoginAt ? "寄重設信" : "重寄邀請信" }}
+          <button v-if="user.status === 'active' && user.role === 'super_admin'" class="btn secondary" type="button" :disabled="busyId === user.id" @click="sendReset(user)">
+            寄救援密碼設定信
           </button>
         </div>
       </li>
     </ul>
 
     <AdminModal v-if="creating" title="新增帳號" @close="closeCreate">
-      <template v-if="created">
-        <p class="notice" role="status">帳號 {{ created.email }} 已建立。</p>
-        <p>臨時密碼（<strong>只會顯示這一次</strong>，請複製後私下交給對方；對方第一次登入時必須改密碼）：</p>
-        <p class="users-password"><code>{{ created.temporaryPassword }}</code></p>
-        <p class="users-actions">
-          <button class="btn secondary" type="button" @click="copyPassword">{{ copied ? "已複製" : "複製密碼" }}</button>
-          <button class="btn" type="button" @click="closeCreate">完成</button>
-        </p>
-      </template>
-      <form v-else class="form" @submit.prevent="submitCreate">
+      <form class="form" @submit.prevent="submitCreate">
         <label>姓名<input v-model="createForm.name" type="text" maxlength="40" required /></label>
-        <label>Email<input v-model="createForm.email" type="email" maxlength="254" autocomplete="off" required /></label>
+        <label>Google 信箱<input v-model="createForm.email" type="email" maxlength="254" autocomplete="off" required /></label>
         <label>
           角色
           <select v-model="createForm.role" class="users-select">
             <option v-for="r in roleOptions" :key="r.value" :value="r.value">{{ r.label }}</option>
           </select>
         </label>
-        <fieldset class="users-mode">
-          <legend>設定密碼的方式</legend>
-          <label class="check"><input v-model="createForm.mode" type="radio" value="invite" />寄邀請信，讓對方自己設定密碼（連結 24 小時內有效）</label>
-          <label class="check"><input v-model="createForm.mode" type="radio" value="password" />產生臨時密碼，由我交給對方</label>
-        </fieldset>
         <p v-if="createError" class="alert" role="alert">{{ createError }}</p>
         <button class="btn" type="submit" :disabled="createBusy">{{ createBusy ? "建立中…" : "建立帳號" }}</button>
       </form>
@@ -238,5 +209,4 @@ async function sendReset(user) {
 .users-mode { display: grid; gap: 8px; margin: 0; padding: 12px; border: 1px solid var(--a-line); border-radius: 4px; }
 .users-mode legend { padding: 0 6px; font-size: 14px; }
 .users-mode .check { align-items: flex-start; }
-.users-password code { display: inline-block; padding: 8px 12px; border: 1px dashed var(--a-gold); background: #fff; font-size: 18px; letter-spacing: 0.05em; user-select: all; word-break: break-all; }
 </style>

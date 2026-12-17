@@ -54,6 +54,6 @@ async function submit() {
         <button class="btn" type="submit" :disabled="busy">{{ busy ? "送出中…" : "設定新密碼" }}</button>
       </form>
     </div>
-    <p class="auth-footer"><a href="#/login">回到登入</a> · <a href="#/forgot">重新申請連結</a></p>
+    <p class="auth-footer"><a href="#/rescue">回到登入</a> · <a href="#/forgot">重新申請連結</a></p>
   </div>
 </template>

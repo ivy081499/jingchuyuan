@@ -3,7 +3,7 @@ import { onMounted, ref } from "vue";
 import { api } from "../api.js";
 import TurnstileWidget from "../TurnstileWidget.vue";
 
-const props = defineProps({ turnstileSiteKey: { type: String, default: "" } });
+const props = defineProps({ rescue: Boolean, turnstileSiteKey: { type: String, default: "" } });
 const emit = defineEmits(["logged-in"]);
 
 const email = ref("");
@@ -16,6 +16,7 @@ const busy = ref(false);
 
 const googleEnabled = ref(false);
 onMounted(async () => {
+  if (props.rescue) return;
   const url = new URL(location.href);
   const reason = url.searchParams.get("google");
   if (reason) {
@@ -26,6 +27,7 @@ onMounted(async () => {
   }
   const result = await api("/auth/google/start?status");
   googleEnabled.value = result.ok && result.data.enabled;
+  if (!googleEnabled.value && !error.value) error.value = "Google 登入暫時無法使用，請稍後重新整理或聯絡管理員";
 });
 
 async function submit() {
@@ -59,7 +61,8 @@ async function submit() {
     <div class="auth-card">
       <p class="auth-brand">靜初苑</p>
       <p class="auth-sub">網站後台</p>
-      <form class="form" novalidate @submit.prevent="submit">
+      <p v-if="!rescue && error" class="alert" role="alert">{{ error }}</p>
+      <form v-if="rescue" class="form" novalidate @submit.prevent="submit">
         <label>
           Email
           <input v-model="email" type="email" autocomplete="username" maxlength="254" required />
@@ -86,7 +89,7 @@ async function submit() {
         使用 Google 帳號登入
       </a>
     </div>
-    <p class="auth-footer"><a href="#/forgot">忘記密碼？</a></p>
+    <p v-if="rescue" class="auth-footer"><a href="#/forgot">忘記密碼？</a></p>
   </div>
 </template>
 
