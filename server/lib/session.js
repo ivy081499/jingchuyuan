@@ -88,7 +88,7 @@ export async function loadSession(env, request) {
       email: row.email,
       name: row.name,
       role: row.role,
-      mustChangePassword: Boolean(row.must_change_password),
+      mustChangePassword: row.role === "super_admin" && Boolean(row.must_change_password),
     },
   };
 }

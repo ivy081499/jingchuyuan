@@ -70,7 +70,7 @@ const groups = computed(() =>
 
 // "/" → dashboard, "/m/<key>" → module, "/account" → change password
 const current = computed(() => {
-  if (props.path === "/account") return { key: "account", label: "變更密碼" };
+  if (props.path === "/account" && props.me.user.role === "super_admin") return { key: "account", label: "變更密碼" };
   const key = props.path.startsWith("/m/") ? props.path.slice(3) : "dashboard";
   const mod = findModule(key);
   if (!mod) return { key: "missing", label: "找不到頁面" };
@@ -143,7 +143,7 @@ const hrefFor = (key) => (key === "dashboard" ? "#/" : `#/m/${key}`);
       </div>
       <div class="nav-group">
         <p class="nav-group-label">我的帳號</p>
-        <a href="#/account" :class="{ active: current.key === 'account' }">變更密碼</a>
+        <a v-if="props.me.user.role === 'super_admin'" href="#/account" :class="{ active: current.key === 'account' }">變更密碼</a>
         <button type="button" class="nav-button" @click="emit('logout')">登出</button>
       </div>
       <a class="nav-site-link" href="/" target="_blank" rel="noopener">查看網站</a>

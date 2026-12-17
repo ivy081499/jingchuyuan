@@ -51,14 +51,17 @@ export async function onRequestPatch(context) {
   const disabledNow = "EXISTS (SELECT 1 FROM admin_users WHERE id = ?1 AND status = 'disabled')";
   const [update] = await env.DB.batch([
     env.DB.prepare(
-      `UPDATE admin_users SET name = ?2, role = ?3, status = ?4
-        WHERE id = ?1
+      `UPDATE admin_users SET name = ?2, role = ?3, status = ?4,
+          password_hash = CASE WHEN role <> ?3 THEN '' ELSE password_hash END,
+          password_salt = CASE WHEN role <> ?3 THEN '' ELSE password_salt END,
+          must_change_password = CASE WHEN role <> ?3 THEN 0 ELSE must_change_password END
+        WHERE id = ?1 AND instr(email, '@') > 0
           AND ((?3 = 'super_admin' AND ?4 = 'active')
                OR NOT (role = 'super_admin' AND status = 'active')
                OR EXISTS (SELECT 1 FROM admin_users o WHERE o.id <> ?1 AND o.role = 'super_admin' AND o.status = 'active'))`,
     ).bind(id, name, role, status),
     env.DB.prepare(`DELETE FROM admin_sessions WHERE user_id = ?1 AND ${disabledNow}`).bind(id),
-    env.DB.prepare(`UPDATE password_resets SET used_at = ?2 WHERE user_id = ?1 AND used_at IS NULL AND ${disabledNow}`).bind(id, now),
+    env.DB.prepare(`UPDATE password_resets SET used_at = ?2 WHERE user_id = ?1 AND used_at IS NULL AND (${disabledNow} OR EXISTS (SELECT 1 FROM admin_users WHERE id = ?1 AND role <> 'super_admin'))`).bind(id, now),
   ]);
   if (!update.meta || update.meta.changes !== 1) {
     return fail(400, "last-super-admin", "系統至少要保留 1 位啟用中的超級管理員，請先指定另一位超級管理員");
@@ -68,4 +71,28 @@ export async function onRequestPatch(context) {
   await audit(env, request, { actorId: actor.id, action, target: row.email, summary: changes.join("；") });
   const message = action === "user_disabled" ? "帳號已停用，對方已被登出" : action === "user_enabled" ? "帳號已啟用" : "已儲存";
   return ok({ user: toUserItem(await getUserRow(env, id)), message });
+}
+
+// Preserve historical foreign keys. A removed row has no valid email and cannot be reactivated.
+export async function onRequestDelete(context) {
+  const denied = requirePermission(context, "users.manage");
+  if (denied) return denied;
+  const { env, request } = context;
+  const actor = getAuth(context).user;
+  const id = parseUserId(context.params.id);
+  const row = id && await getUserRow(env, id);
+  if (!row) return fail(404, "not-found", "找不到這個帳號");
+  if (id === actor.id) return fail(400, "self-delete", "不能移除自己的帳號");
+  const removed = "EXISTS (SELECT 1 FROM admin_users WHERE id = ?1 AND email = 'removed-' || id)";
+  const [update] = await env.DB.batch([
+    env.DB.prepare(`UPDATE admin_users SET status = 'disabled', email = 'removed-' || id,
+      password_hash = '', password_salt = '', must_change_password = 0
+      WHERE id = ?1 AND instr(email, '@') > 0
+      AND EXISTS (SELECT 1 FROM admin_users WHERE id <> ?1 AND role = 'super_admin' AND status = 'active')`).bind(id),
+    env.DB.prepare(`DELETE FROM admin_sessions WHERE user_id = ?1 AND ${removed}`).bind(id),
+    env.DB.prepare(`UPDATE password_resets SET used_at = ?2 WHERE user_id = ?1 AND used_at IS NULL AND ${removed}`).bind(id, Date.now()),
+  ]);
+  if (!update.meta?.changes) return fail(400, "last-super-admin", "至少要保留一位啟用中的超級管理員");
+  await audit(env, request, { actorId: actor.id, action: "user_removed", target: row.email, summary: "移除 Google 帳號" });
+  return ok({ message: "帳號已移除" });
 }

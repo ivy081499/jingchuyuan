@@ -34,7 +34,7 @@ items.push({ href: "#/account", label: "變更密碼" });
 async function check(page, mobile) {
   await page.route("**/*", route => new URL(route.request().url()).origin === base.origin
     ? route.continue() : route.abort());
-  await page.goto(base.origin + "/admin/");
+  await page.goto(base.origin + "/admin/#/rescue");
   await page.locator('input[type=email]').fill(email);
   await page.locator('input[type=password]').fill(password);
   await page.locator('button[type=submit]').click();

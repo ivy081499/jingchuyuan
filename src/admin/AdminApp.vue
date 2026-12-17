@@ -11,7 +11,7 @@ import { clearDraftStashes } from "./useDraft.js";
 
 const props = defineProps({ turnstileSiteKey: { type: String, default: "" } });
 
-const PUBLIC_ROUTES = new Set(["/login", "/forgot", "/reset"]);
+const PUBLIC_ROUTES = new Set(["/rescue", "/login", "/forgot", "/reset"]);
 
 const parseHash = () => {
   const raw = window.location.hash.replace(/^#/, "") || "/";
@@ -71,7 +71,7 @@ const view = computed(() => {
   if (path === "/reset") return "reset";
   if (!me.value) return "login";
   if (me.value.user.mustChangePassword) return "forced-change";
-  if (path === "/login") return "redirect-home";
+  if (path === "/login" || path === "/rescue") return "redirect-home";
   return "app";
 });
 
@@ -113,7 +113,7 @@ async function onUnauthorized() {
   <div class="admin-root">
     <p v-if="loading" class="admin-loading">載入中…</p>
     <template v-else>
-      <LoginView v-if="view === 'login'" :turnstile-site-key="props.turnstileSiteKey" @logged-in="onLoggedIn" />
+      <LoginView :key="route.path" :rescue="route.path === '/rescue'" v-if="view === 'login'" :turnstile-site-key="props.turnstileSiteKey" @logged-in="onLoggedIn" />
       <ForgotView v-else-if="view === 'forgot'" :turnstile-site-key="props.turnstileSiteKey" />
       <ResetView v-else-if="view === 'reset'" :token="route.query.get('token') || ''" />
       <div v-else-if="view === 'forced-change'" class="auth-page">

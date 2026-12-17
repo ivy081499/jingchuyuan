@@ -67,11 +67,8 @@ async function call(path, { method = "GET", body, cookie } = {}) {
   } catch {}
   return { status: res.status, data, text, headers: res.headers, cookie: (res.headers.get("set-cookie") || "").split(";")[0] };
 }
-async function loginAs(email) {
-  const r = await call("/api/admin/auth/login", { method: "POST", body: { email, password: PASSWORD } });
-  if (r.status !== 200) throw new Error(`login failed for ${email}: ${JSON.stringify(r.data)}`);
-  return r.cookie;
-}
+import { smokeSession } from "./smoke-session.mjs";
+const loginAs = email => smokeSession(sql, email);
 
 /** Submits the public contact form. `faults`: local-only X-Local-Fault values ("db", "mail"). */
 async function submit(fields, { faults = [] } = {}) {
