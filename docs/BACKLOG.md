@@ -11,4 +11,4 @@
 | B5 | 草稿預覽 | 本期不做 | 規格 §11 |
 | B6 | 媒體庫（測試站需開 R2） | 待 Ivy | 開 R2 可能要綁付款方式，需 Ivy 親自操作 |
 
-| B7 | 後台可用 Google 帳號登入（只限已存在的管理員 email，保留密碼登入） | 進行中 | Ivy 12/17：「我想要可以用 Google 方式登入」。只做開發與測試站、免費方案；OAuth 用戶端需 Ivy 在 Google Cloud 自己建立、金鑰由她自己填入 Cloudflare，不經對話 |
+| B7 | 後台可用 Google 帳號登入（只限已存在的管理員 email，保留密碼登入） | 本機建置與 13 項測試通過，待雙尺寸 E2E 與測試站驗收（見 docs/google-login-setup.md） | Ivy 12/17：「我想要可以用 Google 方式登入」。只做開發與測試站、免費方案；OAuth 用戶端需 Ivy 在 Google Cloud 自己建立、金鑰由她自己填入 Cloudflare，不經對話 |
