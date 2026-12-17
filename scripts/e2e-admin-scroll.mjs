@@ -42,19 +42,56 @@ async function check(page, mobile) {
   await nav.waitFor();
   assert.equal(await nav.locator('a[href^="#/"]').count(), items.length);
   // Keep short views scrollable so browser clamping cannot hide a missing reset.
-  await page.addStyleTag({ content: "main.content { min-height: 150vh }" });
+  await page.addStyleTag({ content: "main.content::after { content: ''; display: block; height: 150vh }" });
+  for (const reducedMotion of ["reduce", "no-preference"]) {
+    await page.emulateMedia({ reducedMotion });
+    assert.equal(await page.locator("main.content").evaluate(el => getComputedStyle(el).scrollBehavior),
+      reducedMotion === "reduce" ? "auto" : "smooth");
+  }
   for (const { href, label } of items) {
     console.log(page.viewportSize().width, label);
-    if (mobile) await page.locator(".menu-toggle").click();
-    const positions = await nav.evaluate(sidebar => {
-      const main = document.querySelector("main.content");
-      for (const el of [document.scrollingElement, main, sidebar]) el.scrollTop = el.scrollHeight;
-      return [window.scrollY, sidebar.scrollTop];
+    const main = page.locator("main.content");
+    const bottom = await nav.evaluate(sidebar => {
+      sidebar.scrollTop = sidebar.scrollHeight;
+      return sidebar.scrollTop;
     });
-    assert(positions[0] > 0);
-    if (mobile) assert(positions[1] > 0);
+    assert(bottom > 0);
+    const depth = await main.evaluate(el => {
+      el.scrollTo({ top: el.scrollHeight, behavior: "instant" });
+      return el.scrollTop;
+    });
+    assert(depth > 0);
+    assert.equal(await nav.evaluate(el => el.scrollTop), bottom);
+
+    await main.evaluate(el => {
+      const width = el.clientWidth;
+      const sidebar = document.querySelector("#admin-sidebar");
+      const left = sidebar.scrollTop;
+      window.scrollFailures = [];
+      function sample() {
+        const root = document.scrollingElement;
+        if (!el.isConnected || !el.clientHeight || el.clientWidth !== width ||
+            sidebar.scrollTop !== left || root.scrollHeight > root.clientHeight || window.scrollY) {
+          window.scrollFailures.push([el.clientHeight, el.clientWidth, sidebar.scrollTop, root.scrollHeight]);
+        }
+        window.scrollFrame = requestAnimationFrame(sample);
+      }
+      sample();
+    });
+    if (mobile) {
+      await page.locator(".menu-toggle").click();
+      await page.waitForFunction(() => document.querySelector("#admin-sidebar").getBoundingClientRect().left === 0);
+      assert.equal(await main.evaluate(el => el.inert && getComputedStyle(el).overflowY === "hidden" && el.scrollTop), depth);
+    }
+    // Playwright click would scroll offscreen links into view before dispatch.
     const link = nav.locator(`a[href="${href}"]`);
-    await link.click();
+    const fullyVisible = await link.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const box = el.closest("nav").getBoundingClientRect();
+      return rect.top >= box.top && rect.bottom <= box.bottom;
+    });
+    if (fullyVisible) await link.click();
+    else await link.evaluate(el => el.click());
     await page.waitForFunction(expected => {
       const heading = document.querySelector("main.content").querySelector("h1, h2");
       return heading && heading.textContent.trim() === expected && document.activeElement === heading;
@@ -63,6 +100,13 @@ async function check(page, mobile) {
       assert.equal(await page.locator(".menu-toggle").getAttribute("aria-expanded"), "false");
       await page.waitForFunction(() => document.querySelector("#admin-sidebar").getBoundingClientRect().right <= 0);
     }
+    await page.waitForFunction(() => document.querySelector("main.content").scrollTop === 0);
+    const failures = await page.evaluate(async () => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      cancelAnimationFrame(window.scrollFrame);
+      return window.scrollFailures;
+    });
+    assert.deepEqual(failures, [], label);
     const state = await page.evaluate(() => {
       const heading = document.activeElement;
       const rect = heading.getBoundingClientRect();
