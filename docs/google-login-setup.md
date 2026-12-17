@@ -28,4 +28,4 @@
 
 ## 本機交接
 
-在可拋棄的本機測試庫執行 npm run db:migrate:local、npm run dev:full，另一終端執行 npm run e2e:admin-google。腳本會新增合成管理員，限定 127.0.0.1:3100，確認假授權啟用才開始。驗收 1440 與 390 寬的成功、重新整理及拒絕流程。獨立驗證可跑 npm run test:admin-google。
+在可拋棄的本機測試庫執行 npm run db:migrate:local、npm run dev:full，另一終端執行 npm run e2e:admin-google。腳本會新增合成管理員，限定 127.0.0.1:3100，確認假授權啟用才開始。驗收 1440 與 390 寬的登入、重新整理、名單增撤及救援成功與拒絕。再執行 npm run e2e:admin-scroll 驗收 18 項捲動。獨立驗證可跑 npm run test:admin-google。

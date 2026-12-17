@@ -31,7 +31,7 @@ export async function onRequestPost({ request, env }) {
   }
 
   const user = await env.DB.prepare(
-    "SELECT id, email, name, role, status, password_hash, password_salt, must_change_password, failed_count, locked_until FROM admin_users WHERE email = ? AND role = 'super_admin' AND status = 'active'",
+    "SELECT id, email, name, role, password_hash, password_salt, must_change_password, failed_count, locked_until FROM admin_users WHERE email = ? AND role = 'super_admin' AND status = 'active'",
   )
     .bind(email)
     .first();
@@ -55,7 +55,7 @@ export async function onRequestPost({ request, env }) {
 
   const valid = user ? await verifyPassword(password, user.password_hash, user.password_salt) : await dummyVerify(password);
 
-  if (!user || !valid || user.status !== "active") {
+  if (!user || !valid) {
     await recordAttempt(env, email, ip, false);
     let lockedNow = false;
     if (user) {
@@ -80,7 +80,7 @@ export async function onRequestPost({ request, env }) {
       actorId: user?.id ?? null,
       action: lockedNow ? "login_failed_locked" : "login_failed",
       target: email,
-      summary: user && user.status !== "active" ? "帳號已停用" : null,
+      summary: "緊急救援登入失敗",
     });
     return lockedNow ? LOCKED() : INVALID();
   }

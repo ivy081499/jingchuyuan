@@ -72,7 +72,10 @@ for (const [name, override] of Object.entries({
 
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
-import { hashPassword } from "../server/lib/password.js";
+import { onRequestPost as forgot } from "../functions/api/admin/auth/forgot.js";
+import { onRequestPost as reset } from "../functions/api/admin/auth/reset.js";
+import { onRequestPost as sendReset } from "../functions/api/admin/users/[id]/reset.js";
+import { hashPassword, sha256Hex } from "../server/lib/password.js";
 import { onRequestPost as rescue } from "../functions/api/admin/auth/login.js";
 import { onRequestPost as create } from "../functions/api/admin/users/index.js";
 import { onRequestDelete as remove } from "../functions/api/admin/users/[id].js";
@@ -149,7 +152,15 @@ test("救援限超管、最後超管保護、Google 名單新增與移除", asyn
   db.prepare("UPDATE admin_users SET password_hash=?, password_salt=? WHERE email=?").run(hash, salt, email);
   assert.equal((await login(email)).status, 401);
   assert.deepEqual(await (await login(email)).json(), await (await login("unknown@example.test")).json());
+  assert.equal((await forgot({ env, request: request({ email }) })).status, 200);
+  assert.equal(db.prepare("SELECT count(*) n FROM password_resets").get().n, 0);
+  assert.equal((await sendReset({ env, data, request: request({}), params: { id: account.user.id } })).status, 403);
+  const token = "legacy-link";
+  db.prepare("INSERT INTO password_resets(user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)")
+    .run(account.user.id, await sha256Hex(token), Date.now(), Date.now() + 60000);
+  assert.equal((await (await reset({ env, request: request({ token, password }) })).json()).code, "invalid-token");
   assert.equal((await drop(account.user.id)).status, 200);
+  assert.ok(db.prepare("SELECT used_at FROM password_resets").get().used_at);
   assert.equal(db.prepare("SELECT count(*) n FROM admin_sessions WHERE user_id=?").get(account.user.id).n, 0);
   assert.equal(await google(), "/admin/?google=denied");
   assert.equal((await add()).status, 200);

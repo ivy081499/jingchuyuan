@@ -73,8 +73,8 @@ sql(`DELETE FROM login_attempts WHERE email LIKE 'smoke-p1-%@example.test';
 DELETE FROM admin_sessions WHERE user_id IN (SELECT id FROM admin_users WHERE email = ${q(EMAIL)});
 DELETE FROM password_resets WHERE user_id IN (SELECT id FROM admin_users WHERE email = ${q(EMAIL)});
 INSERT INTO admin_users (email, name, role, password_hash, password_salt, must_change_password, status, failed_count, created_at)
-VALUES (${q(EMAIL)}, '冒煙測試', 'editor', ${q(initial.hash)}, ${q(initial.salt)}, 1, 'active', 0, ${Date.now()})
-ON CONFLICT(email) DO UPDATE SET role='editor', password_hash=excluded.password_hash, password_salt=excluded.password_salt,
+VALUES (${q(EMAIL)}, '冒煙測試', 'super_admin', ${q(initial.hash)}, ${q(initial.salt)}, 1, 'active', 0, ${Date.now()})
+ON CONFLICT(email) DO UPDATE SET role='super_admin', password_hash=excluded.password_hash, password_salt=excluded.password_salt,
   must_change_password=1, status='active', failed_count=0, locked_until=NULL;`);
 const [{ id: userId }] = sql(`SELECT id FROM admin_users WHERE email = ${q(EMAIL)}`);
 
@@ -128,7 +128,7 @@ const tokenA = cookieA.split("=")[1];
 
 r = await call("/api/admin/me", { cookie: cookieA });
 check("GET /me → 200 with mustChangePassword=true", r.status === 200 && r.data?.user?.email === EMAIL && r.data.user.mustChangePassword === true);
-check("/me returns role permissions", Array.isArray(r.data?.permissions) && r.data.permissions.includes("content.edit") && !r.data.permissions.includes("users.manage"));
+check("/me returns role permissions", Array.isArray(r.data?.permissions) && r.data.permissions.includes("content.edit") && r.data.permissions.includes("users.manage"));
 r = await call("/api/admin/not-built-yet", { cookie: cookieA });
 check("must-change user blocked from other admin APIs → 403", r.status === 403 && r.data?.code === "must-change-password");
 
@@ -230,7 +230,8 @@ const attempts = sql(`SELECT COUNT(*) AS n FROM login_attempts WHERE email = ${q
 check("login_attempts recorded", attempts > 0);
 
 // ---------- cleanup ----------
-sql(`DELETE FROM admin_sessions WHERE user_id = ${userId};
+sql(`UPDATE admin_users SET status='disabled' WHERE id = ${userId};
+DELETE FROM admin_sessions WHERE user_id = ${userId};
 DELETE FROM login_attempts WHERE email LIKE 'smoke-p1-%@example.test';`);
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

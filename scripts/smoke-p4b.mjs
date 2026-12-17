@@ -7,8 +7,8 @@
 //    one that no longer exists). Expected status per role is derived from src/lib/admin/permissions.js:
 //    anonymous → 401; role without the permission → 403; role with it → passes the gate (not 401/403/5xx).
 //    Probes for allowed roles are chosen to be harmless (bad body / nonexistent id) wherever possible.
-// B. Account rules: create (temporary password / invite), duplicate e-mail, edit, self-disable / self-demote 400,
-//    disable revokes sessions, re-enable, reset mail, invite link single-use with 24h expiry, last active super
+// B. Account rules: create Google account, duplicate e-mail, edit, self-disable / self-demote 400,
+//    disable revokes sessions, re-enable, reset mail, last active super
 //    admin protection (deterministic handler test on an in-memory SQLite copy of the schema + a live race when the
 //    local database has no other active super admin), audit rows.
 // Uses only accounts *@example.test in the LOCAL D1 database. Cleanup: test accounts disabled (never deleted),
@@ -37,8 +37,7 @@ const EDITOR = `${TAG}-editor@example.test`;
 const SUPPORT = `${TAG}-support@example.test`;
 const FIXED_EMAILS = [SUPER, SUPER2, EDITOR, SUPPORT];
 const RUN = Date.now().toString(36);
-const NEW_TEMP = `${TAG}-temp-${RUN}@example.test`;
-const NEW_INVITE = `${TAG}-invite-${RUN}@example.test`;
+const NEW_GOOGLE = `${TAG}-temp-${RUN}@example.test`;
 const PASSWORD = "smoke-p4b-pass-1234";
 const ROLE_NAMES = ["support", "editor", "super_admin"];
 
@@ -84,11 +83,8 @@ async function call(path, { method = "GET", body, cookie } = {}) {
   return { status: res.status, data, text, cookie: (res.headers.get("set-cookie") || "").split(";")[0] };
 }
 const login = (email, password = PASSWORD) => call("/api/admin/auth/login", { method: "POST", body: { email, password } });
-async function loginAs(email, password = PASSWORD) {
-  const r = await login(email, password);
-  if (r.status !== 200) throw new Error(`login failed for ${email}: ${JSON.stringify(r.data)}`);
-  return r.cookie;
-}
+import { smokeSession } from "./smoke-session.mjs";
+const loginAs = email => smokeSession(sql, email);
 
 // ---------- A1. M03 matrix (spec) must equal permissions.js ----------
 const M03 = {
@@ -105,11 +101,14 @@ const M03 = {
 // path: concrete URL used for the probe; body: JSON body (harmless for roles that pass the gate).
 const ID = "999999999";
 const PROBES = [
+  { route: "/api/admin/auth/google/start", path: "/api/admin/auth/google/start?status", method: "GET", perm: "public" },
+  { route: "/api/admin/auth/google/callback", method: "GET", perm: "public" },
+  { route: "/api/admin/users/:id", method: "DELETE", perm: "users.manage", path: `/api/admin/users/${ID}` },
   { route: "/api/admin/auth/login", method: "POST", perm: "public", body: {} },
   { route: "/api/admin/auth/logout", method: "POST", perm: "public" },
   { route: "/api/admin/auth/forgot", method: "POST", perm: "public", body: {} },
   { route: "/api/admin/auth/reset", method: "POST", perm: "public", body: {} },
-  { route: "/api/admin/auth/change-password", method: "POST", perm: "login", body: {} },
+  { route: "/api/admin/auth/change-password", method: "POST", perm: "users.manage", body: {} },
   { route: "/api/admin/me", method: "GET", perm: "login" },
   { route: "/api/admin/dashboard", method: "GET", perm: "dashboard.view" },
   { route: "/api/admin/drafts", method: "GET", perm: "content.edit" },
@@ -251,48 +250,14 @@ try {
   check("list exposes no password data", r.status === 200 && !/password_hash|password_salt|pbkdf2/.test(r.text));
   check("list marks the caller", r.data?.selfId === ids[SUPER]);
 
-  r = await call("/api/admin/users", { method: "POST", cookie: superCookie, body: { name: "x", email: "bad", role: "editor", mode: "password" } });
+  r = await call("/api/admin/users", { method: "POST", cookie: superCookie, body: { name: "x", email: "bad", role: "editor" } });
   check("invalid e-mail → 400", r.status === 400 && r.data.code === "invalid-email");
-  r = await call("/api/admin/users", { method: "POST", cookie: superCookie, body: { name: "x", email: NEW_TEMP, role: "owner", mode: "password" } });
+  r = await call("/api/admin/users", { method: "POST", cookie: superCookie, body: { name: "x", email: NEW_GOOGLE, role: "owner" } });
   check("invalid role → 400", r.status === 400 && r.data.code === "invalid-role");
-  r = await call("/api/admin/users", { method: "POST", cookie: superCookie, body: { name: "x", email: EDITOR.toUpperCase(), role: "editor", mode: "password" } });
+  r = await call("/api/admin/users", { method: "POST", cookie: superCookie, body: { name: "x", email: EDITOR.toUpperCase(), role: "editor" } });
   check("duplicate e-mail (any case) → 409", r.status === 409 && r.data.code === "email-exists");
-
-  // temporary password
-  r = await call("/api/admin/users", { method: "POST", cookie: superCookie, body: { name: "P4b 臨時", email: NEW_TEMP, role: "support", mode: "password" } });
-  const tempPassword = r.data?.temporaryPassword;
-  check("create with temporary password → 200, password returned once", r.status === 200 && typeof tempPassword === "string" && tempPassword.length >= 10);
-  const tempRow = one(`SELECT id, must_change_password, password_hash FROM admin_users WHERE email = ${q(NEW_TEMP)}`);
-  check("temporary password stored hashed, must change", tempRow?.must_change_password === 1 && !tempRow.password_hash.includes(tempPassword));
-  r = await call("/api/admin/users", { cookie: superCookie });
-  check("temporary password never shown again in the list", !r.text.includes(tempPassword));
-  r = await login(NEW_TEMP, tempPassword);
-  check("login with temporary password → mustChangePassword", r.status === 200 && r.data.user.mustChangePassword === true);
-  const tempCookie = r.cookie;
-  r = await call("/api/admin/inquiries", { cookie: tempCookie });
-  check("before changing it, other APIs → 403 must-change-password", r.status === 403 && r.data.code === "must-change-password");
-  r = await call("/api/admin/auth/change-password", { method: "POST", cookie: tempCookie, body: { currentPassword: tempPassword, newPassword: PASSWORD } });
-  check("change temporary password → 200", r.status === 200);
-  r = await call("/api/admin/inquiries", { cookie: tempCookie });
-  check("after change, role permissions apply (support → inquiries 200)", r.status === 200);
-
-  // invitation
-  r = await call("/api/admin/users", { method: "POST", cookie: superCookie, body: { name: "P4b 邀請", email: NEW_INVITE, role: "editor", mode: "invite" } });
-  check("create with invitation → 200, mail sent (logged locally), no password returned", r.status === 200 && r.data.mailSent === true && !("temporaryPassword" in r.data));
-  const inviteId = r.data?.user?.id;
-  const invite = one(`SELECT id, created_at, expires_at, used_at FROM password_resets WHERE user_id = ${q(inviteId)} ORDER BY id DESC LIMIT 1`);
-  check("invitation link valid 24h", invite && invite.expires_at - invite.created_at === 24 * 60 * 60 * 1000 && invite.used_at === null);
-  r = await login(NEW_INVITE, PASSWORD);
-  check("invited account cannot log in before setting a password", r.status === 401);
-  // Only the hash is stored, so give that same invitation row a token the test knows.
-  const inviteToken = randomToken();
-  sql(`UPDATE password_resets SET token_hash = ${q(await sha256Hex(inviteToken))} WHERE id = ${invite.id}`);
-  r = await call("/api/admin/auth/reset", { method: "POST", body: { token: inviteToken, password: PASSWORD } });
-  check("invitation link sets the password → 200", r.status === 200);
-  r = await call("/api/admin/auth/reset", { method: "POST", body: { token: inviteToken, password: "another-pass-5555" } });
-  check("invitation link works only once → 400", r.status === 400 && r.data.code === "invalid-token");
-  r = await login(NEW_INVITE, PASSWORD);
-  check("invited user logs in, no forced change", r.status === 200 && r.data.user.mustChangePassword === false && r.data.user.role === "editor");
+  r = await call("/api/admin/users", { method: "POST", cookie: superCookie, body: { name: "Google", email: NEW_GOOGLE, role: "editor" } });
+  check("Google account without temporary password", r.status === 200 && !r.data.temporaryPassword && r.data.user.mustChangePassword === false);
 
   // self protection
   r = await call(`/api/admin/users/${ids[SUPER]}`, { method: "PATCH", cookie: superCookie, body: { status: "disabled" } });
@@ -329,15 +294,14 @@ try {
   r = await call(`/api/admin/users/${ids[EDITOR]}`, { method: "PATCH", cookie: superCookie, body: { status: "active" } });
   check("enable again → 200", r.status === 200 && r.data.user.status === "active");
   r = await login(EDITOR);
-  check("re-enabled user can log in", r.status === 200);
+  check("re-enabled editor cannot use rescue", r.status === 401);
 
   // reset mail
   r = await call(`/api/admin/users/${ids[EDITOR]}/reset`, { method: "POST", cookie: superCookie });
-  const resetRow = one(`SELECT created_at, expires_at FROM password_resets WHERE user_id = ${ids[EDITOR]} AND used_at IS NULL ORDER BY id DESC LIMIT 1`);
-  check("send reset mail → 200, 30-minute link", r.status === 200 && resetRow && resetRow.expires_at - resetRow.created_at === 30 * 60 * 1000);
+  check("editor cannot receive rescue mail", r.status === 403);
   r = await call(`/api/admin/users/${ids[SUPER2]}/reset`, { method: "POST", cookie: superCookie });
-  const reinvite = one(`SELECT created_at, expires_at FROM password_resets WHERE user_id = ${ids[SUPER2]} AND used_at IS NULL ORDER BY id DESC LIMIT 1`);
-  check("never-logged-in user gets a 24h invitation again", r.status === 200 && reinvite && reinvite.expires_at - reinvite.created_at === 24 * 60 * 60 * 1000);
+  const resetLink = one(`SELECT created_at, expires_at FROM password_resets WHERE user_id = ${ids[SUPER2]} AND used_at IS NULL ORDER BY id DESC LIMIT 1`);
+  check("super admin gets 30-minute reset link", r.status === 200 && resetLink && resetLink.expires_at - resetLink.created_at === 30 * 60 * 1000);
 
   // last active super admin — deterministic, on an in-memory copy of the schema with the real handler
   console.log("Last active super admin");
@@ -365,7 +329,7 @@ try {
 
   // audit
   const actions = sql(`SELECT action FROM audit_log WHERE id > ${auditStart} AND actor_id = ${ids[SUPER]}`).map((x) => x.action);
-  for (const action of ["user_created", "user_invited", "user_updated", "user_disabled", "user_enabled", "user_reset_sent"]) {
+  for (const action of ["user_created", "user_updated", "user_disabled", "user_enabled", "user_reset_sent"]) {
     check(`audit_log has ${action}`, actions.includes(action));
   }
 } catch (error) {

@@ -68,11 +68,8 @@ function rawGet(path, hostHeader) {
   });
 }
 
-async function loginAs(email) {
-  const r = await call("/api/admin/auth/login", { method: "POST", body: { email, password: PASSWORD } });
-  if (r.status !== 200) throw new Error(`login failed for ${email}: ${JSON.stringify(r.data)}`);
-  return r.cookie;
-}
+import { smokeSession } from "./smoke-session.mjs";
+const loginAs = email => smokeSession(sql, email);
 const putDraft = (cookie, key, revision, data) => call(`/api/admin/drafts/${key}`, { method: "PUT", cookie, body: { revision, data } });
 const clone = (value) => structuredClone(value);
 
