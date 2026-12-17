@@ -12,6 +12,8 @@ import { loadSession } from "../../../server/lib/session.js";
 
 const PUBLIC_PATHS = new Set([
   "/api/admin/auth/login",
+  "/api/admin/auth/google/start",
+  "/api/admin/auth/google/callback",
   "/api/admin/auth/logout",
   "/api/admin/auth/forgot",
   "/api/admin/auth/reset",

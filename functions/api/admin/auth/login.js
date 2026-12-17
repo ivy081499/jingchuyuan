@@ -2,22 +2,14 @@
 import { audit } from "../../../../server/lib/audit.js";
 import { fail, getClientIp, normalizeEmail, ok, readJsonBody, str } from "../../../../server/lib/http.js";
 import { dummyVerify, PASSWORD_MAX_LENGTH, verifyPassword } from "../../../../server/lib/password.js";
-import { createSession, sessionCookie } from "../../../../server/lib/session.js";
+import { finishLogin, recordAttempt, throttle } from "../../../../server/lib/login.js";
 import { verifyTurnstile } from "../../../../server/lib/turnstile.js";
 import { permissionsFor, ROLES } from "../../../../src/lib/admin/permissions.js";
 
 const MAX_ACCOUNT_FAILURES = 5;
 const LOCK_MS = 15 * 60 * 1000;
-const IP_WINDOW_MS = 10 * 60 * 1000;
-const IP_MAX_FAILURES = 20;
-
 const INVALID = () => fail(401, "invalid-credentials", "Email 或密碼錯誤");
 const LOCKED = () => fail(423, "locked", "登入失敗次數過多，帳號已暫時鎖定 15 分鐘，請稍後再試或使用忘記密碼");
-
-const recordAttempt = (env, email, ip, success) =>
-  env.DB.prepare("INSERT INTO login_attempts (email, ip, at, success) VALUES (?, ?, ?, ?)")
-    .bind(email, ip, Date.now(), success ? 1 : 0)
-    .run();
 
 export async function onRequestPost({ request, env }) {
   const body = await readJsonBody(request);
@@ -31,14 +23,8 @@ export async function onRequestPost({ request, env }) {
 
   if (!email || !password) return fail(400, "missing-fields", "請輸入 Email 與密碼");
 
-  // Per-IP throttle: 20 failures within 10 minutes.
-  const ipFailures = await env.DB.prepare("SELECT COUNT(*) AS n FROM login_attempts WHERE ip = ? AND success = 0 AND at > ?")
-    .bind(ip, now - IP_WINDOW_MS)
-    .first("n");
-  if (ipFailures >= IP_MAX_FAILURES) {
-    await audit(env, request, { action: "login_throttled", target: email, summary: "同一 IP 失敗次數過多" });
-    return fail(429, "too-many-attempts", "嘗試次數過多，請 10 分鐘後再試");
-  }
+  const limited = await throttle(env, request, email, ip, now);
+  if (limited) return limited;
 
   if (!(await verifyTurnstile(env, request, body.turnstileToken))) {
     return fail(400, "turnstile-failed", "機器人驗證未通過，請重新驗證後再試");
@@ -99,13 +85,7 @@ export async function onRequestPost({ request, env }) {
     return lockedNow ? LOCKED() : INVALID();
   }
 
-  await env.DB.prepare("UPDATE admin_users SET failed_count = 0, locked_until = NULL, last_login_at = ? WHERE id = ?")
-    .bind(now, user.id)
-    .run();
-  await recordAttempt(env, email, ip, true);
-  const token = await createSession(env, request, user.id, remember);
-  await audit(env, request, { actorId: user.id, action: "login_success", target: email, summary: remember ? "記住我" : null });
-
+  const cookie = await finishLogin(env, request, user, ip, remember, remember ? "記住我" : null);
   return ok(
     {
       user: {
@@ -118,6 +98,6 @@ export async function onRequestPost({ request, env }) {
       },
       permissions: permissionsFor(user.role),
     },
-    { "Set-Cookie": sessionCookie(request, token, remember) },
+    { "Set-Cookie": cookie },
   );
 }
